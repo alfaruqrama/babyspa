@@ -1,0 +1,27 @@
+<style>
+  body { font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif; }
+  .no-scrollbar::-webkit-scrollbar { display: none; }
+  .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+  /* Kontrol yang bisa diklik selalu menampilkan kursor tangan */
+  button:not(:disabled), [onclick], select, input[type="date"], input[type="checkbox"] { cursor: pointer; }
+  button:disabled { cursor: not-allowed; }
+
+  /* Fokus keyboard terlihat jelas di semua kontrol */
+  :focus-visible {
+    outline: 2px solid #0284c7;
+    outline-offset: 2px;
+    border-radius: 6px;
+  }
+
+  /* Modal transisi halus saat dibuka/tutup */
+  .fixed.inset-0 { transition: opacity 120ms ease; }
+  .fixed.inset-0.hidden { opacity: 0; }
+
+  /* Helper cetak: elemen khusus print tidak tampil di layar */
+  .print-only { display: none; }
+  @media print {
+    .print-only { display: block; }
+    .no-print { display: none !important; }
+  }
+</style>

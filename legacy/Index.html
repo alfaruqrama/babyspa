@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Baby Spa Ledger</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <?!= include('Styles') ?>
+</head>
+<body data-setup="<?= setupNeeded ? '1' : '0' ?>" data-clinic="<?= clinicName ?>">
+  <a class="skip" href="#main">Lewati ke konten</a>
+  <noscript>
+    <div class="notice" style="margin:16px">
+      Aplikasi ini perlu JavaScript. Aktifkan JavaScript di peramban, lalu muat ulang halaman.
+    </div>
+  </noscript>
+
+  <div id="boot" class="boot" role="status">
+    <p class="boot-line">Menyiapkan buku catatan…</p>
+  </div>
+
+  <div id="app" hidden></div>
+
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+  <dialog id="dialog" class="dialog" aria-labelledby="dialog-title">
+    <div class="dialog-head">
+      <h2 id="dialog-title" class="dialog-title">Formulir</h2>
+      <button type="button" class="btn btn-quiet" data-act="close-dialog">Tutup</button>
+    </div>
+    <div id="dialog-body" class="dialog-body"></div>
+  </dialog>
+
+  <?!= include('App') ?>
+</body>
+</html>

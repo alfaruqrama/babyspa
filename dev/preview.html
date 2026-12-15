@@ -1,0 +1,2786 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Nakes Up Klinik: Reservasi Online &amp; Portal Staf</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <style>
+  body { font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif; }
+  .no-scrollbar::-webkit-scrollbar { display: none; }
+  .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+  /* Kontrol yang bisa diklik selalu menampilkan kursor tangan */
+  button:not(:disabled), [onclick], select, input[type="date"], input[type="checkbox"] { cursor: pointer; }
+  button:disabled { cursor: not-allowed; }
+
+  /* Fokus keyboard terlihat jelas di semua kontrol */
+  :focus-visible {
+    outline: 2px solid #0284c7;
+    outline-offset: 2px;
+    border-radius: 6px;
+  }
+
+  /* Modal transisi halus saat dibuka/tutup */
+  .fixed.inset-0 { transition: opacity 120ms ease; }
+  .fixed.inset-0.hidden { opacity: 0; }
+
+  /* Helper cetak: elemen khusus print tidak tampil di layar */
+  .print-only { display: none; }
+  @media print {
+    .print-only { display: block; }
+    .no-print { display: none !important; }
+  }
+</style>
+</head>
+<body class="bg-slate-50 text-slate-900 antialiased">
+
+  <!-- Toast Notifikasi Pengganti alert() -->
+  <div id="toastBox" class="fixed bottom-4 right-4 z-50 hidden max-w-sm rounded-xl px-4 py-3 text-sm font-medium shadow-lg transition-all"></div>
+
+  <!-- Navbar Utama -->
+  <header class="sticky top-0 z-40 border-b border-slate-200 bg-white/95 backdrop-blur">
+    <div class="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3">
+      <div class="flex items-center gap-2.5">
+        <div class="flex h-9 w-9 items-center justify-center rounded-xl bg-sky-100 text-xs font-bold tracking-tight text-sky-700">NU</div>
+        <div>
+          <div id="navBrandName" class="text-base font-bold text-sky-700 leading-tight">Nakes Up Klinik</div>
+          <div class="text-[11px] text-slate-500">Booking Online &amp; E-RM Terpadu</div>
+        </div>
+      </div>
+
+      <nav class="flex flex-wrap gap-1 rounded-xl bg-slate-100 p-1">
+        <button id="tabPublicBtn" onclick="switchView('public')" class="rounded-lg bg-white px-3 py-1.5 text-xs font-semibold text-sky-700 shadow-sm transition">
+          Booking &amp; Layanan
+        </button>
+        <button id="tabAdminBtn" onclick="switchView('admin')" class="rounded-lg px-3 py-1.5 text-xs font-semibold text-slate-600 transition hover:text-slate-900">
+          Panel Operasional &amp; E-RM
+        </button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="mx-auto max-w-6xl px-4 py-5 pb-20">
+    <!-- =================================================================== -->
+    <!-- HALAMAN 1: LANDING PAGE & BOOKING PELANGGAN                         -->
+    <!-- =================================================================== -->
+    <section id="publicView">
+      <div class="mb-6 rounded-2xl border border-sky-200 bg-white p-6 sm:p-8">
+        <p class="mb-3 text-xs font-semibold text-sky-700">
+          Studio &amp; Homecare · Buka setiap hari 09.00 sampai 17.00
+        </p>
+        <h1 class="mb-2 text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">
+          Perawatan Baby Spa Aman, Higienis, &amp; Terpantau E-RM untuk Si Kecil
+        </h1>
+        <p class="mb-5 max-w-2xl text-sm text-slate-600">
+          Ditangani terapis/bidan bersertifikat dengan standar air hangat steril, screening tanda vital (TTV) sebelum sesi, serta catatan tumbuh kembang setiap kunjungan.
+        </p>
+        <div class="mb-5 flex flex-wrap gap-2">
+          <span class="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700">Screening Suhu &amp; Kondisi Bayi</span>
+          <span class="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700">Air Hangat Steril &amp; Ganti Tiap Sesi</span>
+          <span class="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700">Loyalty: 5x Kunjungan Gratis 1x Pijat</span>
+        </div>
+        <button onclick="scrollToBooking()" class="rounded-xl bg-sky-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-sky-700">
+          Booking Jadwal Sekarang
+        </button>
+      </div>
+
+      <!-- Katalog Layanan -->
+      <div class="mb-7">
+        <div class="mb-3 flex flex-wrap items-end justify-between gap-2">
+          <div>
+            <h2 class="text-lg font-bold text-slate-900">Pilih Paket Layanan</h2>
+            <p class="text-xs text-slate-500">Klik kartu paket untuk langsung memilihnya di formulir booking.</p>
+          </div>
+          <span id="serviceCount" class="rounded-full bg-white px-3 py-1 text-[11px] font-semibold text-slate-500 ring-1 ring-slate-200">0 layanan</span>
+        </div>
+        <div id="serviceFilters" class="no-scrollbar mb-5 flex gap-2 overflow-x-auto pb-1"></div>
+        <div id="serviceList" class="space-y-6"></div>
+      </div>
+
+      <!-- Form Booking Online -->
+      <div id="bookingSection" class="mb-7 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
+        <h2 class="text-lg font-bold text-slate-900">Form Booking Online</h2>
+        <p class="mb-4 text-xs text-slate-500">Ketersediaan jam dicek secara otomatis agar jadwal tidak bentrok.</p>
+
+        <div id="bookingAlert" class="mb-4 hidden rounded-xl p-3 text-xs font-medium"></div>
+
+        <!-- Kotak Sukses Booking -->
+        <div id="bookingSuccessBox" class="mb-4 hidden rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900">
+          <div class="mb-1 font-bold">Booking Berhasil Dicatat</div>
+          <div id="bookingSuccessDetail" class="mb-3 text-xs leading-relaxed"></div>
+          <div class="flex flex-wrap gap-2">
+            <a id="btnConfirmWa" href="#" target="_blank" rel="noopener" class="rounded-lg bg-emerald-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-emerald-700">
+              Konfirmasi via WhatsApp
+            </a>
+            <button type="button" onclick="resetBookingForm()" class="rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50">
+              Buat Booking Baru
+            </button>
+          </div>
+        </div>
+
+        <form id="bookingForm" onsubmit="handleBookingSubmit(event)">
+          <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div>
+              <label for="serviceMode" class="mb-1 block text-xs font-semibold text-slate-700">Tipe Layanan *</label>
+              <select id="serviceMode" onchange="toggleAddressField()" class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm focus:border-sky-500 focus:outline-none">
+                <option value="Studio">Datang ke Studio</option>
+                <option value="Homecare">Homecare (Terapis ke Rumah)</option>
+              </select>
+            </div>
+
+            <div>
+              <label for="serviceId" class="mb-1 block text-xs font-semibold text-slate-700">Paket Layanan *</label>
+              <select id="serviceId" required onchange="syncCardHighlight()" class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm focus:border-sky-500 focus:outline-none"></select>
+            </div>
+
+            <div>
+              <label for="bookingDate" class="mb-1 block text-xs font-semibold text-slate-700">Pilih Tanggal *</label>
+              <input type="date" id="bookingDate" required onchange="loadAvailableSlots()" class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm focus:border-sky-500 focus:outline-none" />
+            </div>
+
+            <div>
+              <label class="mb-1 block text-xs font-semibold text-slate-700">
+                Pilih Slot Jam * <span id="slotStatusText" class="font-normal text-slate-500"></span>
+              </label>
+              <div id="slotContainer" class="grid grid-cols-3 gap-2"></div>
+              <input type="hidden" id="selectedSlot" required />
+            </div>
+
+            <div>
+              <label for="parentName" class="mb-1 block text-xs font-semibold text-slate-700">Nama Bunda / Ayah *</label>
+              <input type="text" id="parentName" placeholder="Contoh: Ibu Dinda" required class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-sky-500 focus:outline-none" />
+            </div>
+
+            <div>
+              <label for="phone" class="mb-1 block text-xs font-semibold text-slate-700">Nomor WhatsApp *</label>
+              <input type="tel" id="phone" placeholder="Contoh: 081234567890" required class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-sky-500 focus:outline-none" />
+            </div>
+
+            <div>
+              <label for="babyName" class="mb-1 block text-xs font-semibold text-slate-700">Nama Si Kecil *</label>
+              <input type="text" id="babyName" placeholder="Contoh: Arka" required class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-sky-500 focus:outline-none" />
+            </div>
+
+            <div class="grid grid-cols-2 gap-3">
+              <div>
+                <label for="babyTglLahir" class="mb-1 block text-xs font-semibold text-slate-700">Tanggal Lahir</label>
+                <input type="date" id="babyTglLahir" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-sky-500 focus:outline-none" />
+              </div>
+              <div>
+                <label for="babyGender" class="mb-1 block text-xs font-semibold text-slate-700">Jenis Kelamin</label>
+                <select id="babyGender" class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm focus:border-sky-500 focus:outline-none">
+                  <option value="-">-</option>
+                  <option value="L">Laki-laki</option>
+                  <option value="P">Perempuan</option>
+                </select>
+              </div>
+            </div>
+
+            <div id="addressGroup" class="hidden sm:col-span-2">
+              <label for="address" class="mb-1 block text-xs font-semibold text-slate-700">Alamat Lengkap (Khusus Homecare) *</label>
+              <textarea id="address" rows="2" placeholder="Nama jalan, nomor rumah, patokan, kecamatan..." class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-sky-500 focus:outline-none"></textarea>
+            </div>
+
+            <div class="sm:col-span-2">
+              <label for="notes" class="mb-1 block text-xs font-semibold text-slate-700">Keluhan / Riwayat Alergi (Opsional)</label>
+              <textarea id="notes" rows="2" placeholder="Contoh: Kulit agak sensitif, atau sedang bapil ringan" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-sky-500 focus:outline-none"></textarea>
+            </div>
+
+            <div class="sm:col-span-2">
+              <button type="submit" id="btnSubmitBooking" class="w-full rounded-xl bg-sky-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-sky-700">
+                Kirim Booking Sekarang
+              </button>
+            </div>
+          </div>
+        </form>
+      </div>
+
+      <!-- FAQ -->
+      <div>
+        <h2 class="text-lg font-bold text-slate-900">Persiapan &amp; FAQ Singkat</h2>
+        <p class="mb-3 text-xs text-slate-500">Hal penting sebelum sesi spa dimulai.</p>
+        <div class="space-y-2">
+          <details class="rounded-xl border border-slate-200 bg-white p-3.5">
+            <summary class="cursor-pointer text-sm font-semibold text-slate-800">Apa saja yang perlu disiapkan sebelum Baby Swim?</summary>
+            <p class="mt-2 text-xs text-slate-600">Pastikan bayi sudah menyusu minimal 30 menit sebelum jadwal (tidak terlalu lapar dan tidak kekenyangan), suhu tubuh normal (&lt;37,5°C), serta cukup tidur.</p>
+          </details>
+          <details class="rounded-xl border border-slate-200 bg-white p-3.5">
+            <summary class="cursor-pointer text-sm font-semibold text-slate-800">Apakah perlu membawa handuk dan popok renang sendiri?</summary>
+            <p class="mt-2 text-xs text-slate-600">Di studio sudah disediakan handuk steril dan perlengkapan mandi. Bunda cukup membawa baju ganti si kecil dan ASI/susu untuk setelah sesi selesai.</p>
+          </details>
+        </div>
+      </div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- HALAMAN 2: PANEL OPERASIONAL & E-RM BIDAN / BABY SPA                -->
+    <!-- =================================================================== -->
+    <section id="adminView" class="hidden">
+      <!-- Login PIN dengan RBAC -->
+      <div id="adminLoginBox" class="mx-auto my-8 max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+        <h2 class="text-lg font-bold text-slate-900">Login Panel Operasional &amp; E-RM</h2>
+        <p class="mb-4 text-xs text-slate-500">Masukkan PIN untuk mengakses antrean klinis, rekam medis bayi, dan kasir.</p>
+        <div id="adminLoginAlert" class="mb-3 hidden rounded-xl bg-rose-50 p-3 text-xs font-medium text-rose-700"></div>
+        <form onsubmit="handleAdminLogin(event)">
+          <div class="mb-4">
+            <label for="adminPinInput" class="mb-1 block text-xs font-semibold text-slate-700">PIN Akses</label>
+            <input type="password" id="adminPinInput" placeholder="Admin: 1234 • Petugas: 5678" required class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-sky-500 focus:outline-none" />
+          </div>
+          <button type="submit" id="btnAdminLogin" class="w-full rounded-xl bg-sky-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-sky-700">
+            Masuk Sistem E-RM
+          </button>
+        </form>
+        <div class="mt-3 rounded-lg bg-slate-50 p-2.5 text-[11px] text-slate-500">
+          <strong>Hak Akses Peran (RBAC):</strong><br>
+          • <strong>Admin (1234):</strong> Akses penuh (Antrean, Pasien RM, Kasir, Inventaris, Tarif, Laporan, Staf).<br>
+          • <strong>Petugas (5678):</strong> Fokus pelayanan (Antrean, Screening TTV, Asesmen SOAP, Pasien RM, Inventaris).
+        </div>
+      </div>
+
+      <!-- Dashboard Operasional -->
+      <div id="adminDashboard" class="hidden">
+        <!-- Header panel -->
+        <div class="mb-4 overflow-hidden rounded-2xl bg-gradient-to-br from-slate-900 via-slate-900 to-sky-900 p-5 text-white shadow-lg shadow-slate-900/10">
+          <div class="flex flex-wrap items-start justify-between gap-4">
+            <div class="flex items-start gap-3">
+              <div class="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-white/10 text-sm font-bold ring-1 ring-white/15">NU</div>
+              <div>
+                <div class="flex flex-wrap items-center gap-2">
+                  <h2 class="text-lg font-bold tracking-tight">Operasional Klinik &amp; E-RM</h2>
+                  <span id="roleBadge" class="rounded-full bg-sky-400/20 px-2.5 py-0.5 text-[11px] font-semibold text-sky-200 ring-1 ring-inset ring-sky-300/30">Role: Admin</span>
+                </div>
+                <p class="mt-0.5 text-xs text-slate-300">Antrean, screening TTV, asesmen SOAP, kasir dan nota</p>
+                <p id="adminUserLine" class="mt-1.5 text-[11px] text-slate-300">Belum masuk</p>
+              </div>
+            </div>
+            <button onclick="logoutAdmin()" class="rounded-xl bg-white/10 px-3.5 py-2 text-xs font-semibold text-white ring-1 ring-inset ring-white/20 transition hover:bg-white/20">
+              Keluar
+            </button>
+          </div>
+        </div>
+
+        <!-- Sub-Navigasi Modul E-RM -->
+        <div class="no-scrollbar mb-5 flex gap-1 overflow-x-auto rounded-2xl border border-slate-200 bg-white p-1.5 shadow-sm">
+          <button onclick="switchErmSubTab('antrean')" data-subtab="antrean" class="erm-subtab whitespace-nowrap rounded-xl px-3 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100">Antrean</button>
+          <button onclick="switchErmSubTab('pasien')" data-subtab="pasien" class="erm-subtab whitespace-nowrap rounded-xl px-3 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100">Pasien &amp; RM</button>
+          <button onclick="switchErmSubTab('inventaris')" data-subtab="inventaris" class="erm-subtab whitespace-nowrap rounded-xl px-3 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100">Stok</button>
+          <button onclick="switchErmSubTab('tarif')" data-subtab="tarif" class="erm-subtab owner-only whitespace-nowrap rounded-xl px-3 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100" data-owner="1">Tarif</button>
+          <button onclick="switchErmSubTab('laporan')" data-subtab="laporan" class="erm-subtab owner-only whitespace-nowrap rounded-xl px-3 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100" data-owner="1">Laporan</button>
+          <button onclick="switchErmSubTab('staf')" data-subtab="staf" class="erm-subtab owner-only whitespace-nowrap rounded-xl px-3 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100" data-owner="1">Staf &amp; Akun</button>
+        </div>
+
+        <!-- KPI Ringkasan -->
+        <div class="mb-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <div class="flex items-center gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+            <div class="h-2.5 w-2.5 shrink-0 rounded-full bg-slate-400"></div>
+            <div class="min-w-0">
+              <div class="text-[11px] font-medium text-slate-500">Antrean / Booking</div>
+              <div id="kpiTotal" class="text-xl font-bold text-slate-900">0</div>
+            </div>
+          </div>
+          <div class="flex items-center gap-3 rounded-2xl border border-sky-100 bg-white p-4 shadow-sm">
+            <div class="h-2.5 w-2.5 shrink-0 rounded-full bg-sky-500"></div>
+            <div class="min-w-0">
+              <div class="text-[11px] font-medium text-slate-500">Menunggu / Diperiksa</div>
+              <div id="kpiPending" class="text-xl font-bold text-sky-600">0</div>
+            </div>
+          </div>
+          <div class="flex items-center gap-3 rounded-2xl border border-emerald-100 bg-white p-4 shadow-sm">
+            <div class="h-2.5 w-2.5 shrink-0 rounded-full bg-emerald-500"></div>
+            <div class="min-w-0">
+              <div class="text-[11px] font-medium text-slate-500">Selesai Layanan</div>
+              <div id="kpiCompleted" class="text-xl font-bold text-emerald-600">0</div>
+            </div>
+          </div>
+          <div class="owner-only flex items-center gap-3 rounded-2xl border border-violet-100 bg-white p-4 shadow-sm">
+            <div class="h-2.5 w-2.5 shrink-0 rounded-full bg-violet-500"></div>
+            <div class="min-w-0">
+              <div class="text-[11px] font-medium text-slate-500">Omzet Lunas</div>
+              <div id="kpiRevenue" class="text-xl font-bold text-slate-900">Rp0</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- SUB-TAB 1: ANTREAN & ALUR KLINIS -->
+        <div id="subtab-antrean" class="erm-panel overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+          <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-5 py-4">
+            <div>
+              <h3 class="text-sm font-bold text-slate-900">Antrean &amp; Alur Klinis</h3>
+              <p class="text-[11px] text-slate-500">Klik TTV &amp; SOAP untuk memeriksa, Kasir untuk menagih.</p>
+            </div>
+            <button onclick="openWalkInModal()" class="rounded-xl bg-sky-600 px-3.5 py-2 text-xs font-semibold text-white shadow-sm transition hover:bg-sky-700">+ Daftar Walk-In</button>
+          </div>
+
+          <div class="flex flex-wrap items-end gap-2.5 bg-slate-50/70 px-5 py-3">
+            <div class="min-w-[150px] flex-1">
+              <label for="filterDate" class="mb-1 block text-[11px] font-semibold text-slate-600">Tanggal</label>
+              <input type="date" id="filterDate" onchange="loadAdminBookings()" class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs focus:border-sky-500 focus:outline-none" />
+            </div>
+            <div class="min-w-[150px] flex-1">
+              <label for="filterStatus" class="mb-1 block text-[11px] font-semibold text-slate-600">Status</label>
+              <select id="filterStatus" onchange="loadAdminBookings()" class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs focus:border-sky-500 focus:outline-none">
+                <option value="Semua">Semua Status</option>
+                <option value="Baru">Baru</option>
+                <option value="Terkonfirmasi">Terkonfirmasi</option>
+                <option value="Screening TTV">Screening TTV</option>
+                <option value="Selesai">Selesai</option>
+                <option value="Batal">Batal</option>
+              </select>
+            </div>
+            <button onclick="clearAdminFilter()" class="rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50">Reset</button>
+            <span id="antreanCount" class="rounded-full bg-white px-3 py-2 text-[11px] font-semibold text-slate-500 ring-1 ring-slate-200">0 baris</span>
+          </div>
+
+          <div class="overflow-x-auto">
+            <table class="w-full border-collapse text-left text-xs">
+              <thead>
+                <tr class="border-b border-slate-200 bg-white text-[10px] uppercase tracking-wider text-slate-500">
+                  <th class="px-5 py-2.5 font-semibold">Jadwal &amp; No. RM</th>
+                  <th class="px-3 py-2.5 font-semibold">Bayi &amp; Orang Tua</th>
+                  <th class="px-3 py-2.5 font-semibold">Layanan</th>
+                  <th class="px-3 py-2.5 font-semibold">Status</th>
+                  <th class="px-3 py-2.5 font-semibold">TTV &amp; SOAP</th>
+                  <th class="px-3 py-2.5 pr-5 font-semibold">Aksi</th>
+                </tr>
+              </thead>
+              <tbody id="adminTableBody" class="divide-y divide-slate-100"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- SUB-TAB 2: DATA PASIEN, NO. RM & LOYALTY -->
+        <!-- SUB-TAB 2: DATA PASIEN, NO. RM & LOYALTY -->
+        <div id="subtab-pasien" class="erm-panel hidden overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+          <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-5 py-4">
+            <div>
+              <h3 class="text-sm font-bold text-slate-900">Pasien &amp; No. Rekam Medis</h3>
+              <p class="text-[11px] text-slate-500">Riwayat kunjungan, antropometri terakhir, dan poin loyalty (5 kunjungan = 1 gratis).</p>
+            </div>
+            <button onclick="openPatientModal()" class="rounded-xl bg-sky-600 px-3.5 py-2 text-xs font-semibold text-white shadow-sm transition hover:bg-sky-700">+ Tambah Pasien</button>
+          </div>
+          <div class="flex items-center gap-2 bg-slate-50/70 px-5 py-3">
+            
+            <input type="text" id="patientSearchInput" oninput="renderPatientDirectory()" placeholder="Cari nama bayi, bunda, No. RM, atau WA..." class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs focus:border-sky-500 focus:outline-none" />
+            <span id="patientCount" class="whitespace-nowrap rounded-full bg-white px-3 py-2 text-[11px] font-semibold text-slate-500 ring-1 ring-slate-200">0 pasien</span>
+          </div>
+          <div id="patientDirectoryContainer" class="grid grid-cols-1 gap-3 p-5 md:grid-cols-2"></div>
+        </div>
+
+        <!-- SUB-TAB 3: INVENTARIS & AUDIT TRAIL STOK -->
+        <div id="subtab-inventaris" class="erm-panel hidden space-y-5">
+          <div class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+            <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-5 py-4">
+              <div>
+                <h3 class="text-sm font-bold text-slate-900">Stok Barang Habis Pakai</h3>
+                <p class="text-[11px] text-slate-500">Item dengan sisa ≤ minimum ditandai menipis.</p>
+              </div>
+              <button onclick="openStockItemModal()" class="rounded-xl bg-sky-600 px-3.5 py-2 text-xs font-semibold text-white shadow-sm transition hover:bg-sky-700">+ Tambah Item</button>
+            </div>
+            <div class="overflow-x-auto">
+              <table class="w-full border-collapse text-left text-xs">
+                <thead>
+                  <tr class="border-b border-slate-200 text-[10px] uppercase tracking-wider text-slate-500">
+                    <th class="px-5 py-2.5 font-semibold">Kode</th>
+                    <th class="px-3 py-2.5 font-semibold">Item</th>
+                    <th class="px-3 py-2.5 font-semibold">Kategori</th>
+                    <th class="px-3 py-2.5 font-semibold">Sisa</th>
+                    <th class="px-3 py-2.5 font-semibold">Min.</th>
+                    <th class="px-3 py-2.5 pr-5 font-semibold">Aksi</th>
+                  </tr>
+                </thead>
+                <tbody id="inventoryTableBody" class="divide-y divide-slate-100"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+            <div class="flex items-center justify-between border-b border-slate-100 px-5 py-3.5">
+              <div>
+                <h3 class="text-sm font-bold text-slate-900">Audit Trail Mutasi</h3>
+                <p class="text-[11px] text-slate-500">60 mutasi terakhir, siapa &amp; kapan.</p>
+              </div>
+            </div>
+            <div class="max-h-80 overflow-auto">
+              <table class="w-full border-collapse text-left text-xs">
+                <thead class="sticky top-0 bg-white">
+                  <tr class="border-b border-slate-200 text-[10px] uppercase tracking-wider text-slate-500">
+                    <th class="px-5 py-2.5 font-semibold">Tanggal</th>
+                    <th class="px-3 py-2.5 font-semibold">Item</th>
+                    <th class="px-3 py-2.5 font-semibold">Tipe</th>
+                    <th class="px-3 py-2.5 font-semibold">Jumlah</th>
+                    <th class="px-3 py-2.5 font-semibold">Keterangan</th>
+                    <th class="px-3 py-2.5 pr-5 font-semibold">Oleh</th>
+                  </tr>
+                </thead>
+                <tbody id="mutationTableBody" class="divide-y divide-slate-100"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <!-- SUB-TAB 4: MANAJEMEN TARIF DINAMIS (ADMIN ONLY) -->
+        <div id="subtab-tarif" class="erm-panel hidden overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+          <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-5 py-4">
+            <div>
+              <h3 class="text-sm font-bold text-slate-900">Tarif Paket &amp; Add-On</h3>
+              <p class="text-[11px] text-slate-500">Perubahan langsung tampil di katalog booking pelanggan.</p>
+            </div>
+            <button onclick="openTarifModal()" class="rounded-xl bg-sky-600 px-3.5 py-2 text-xs font-semibold text-white shadow-sm transition hover:bg-sky-700">+ Tambah Layanan</button>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full border-collapse text-left text-xs">
+              <thead>
+                <tr class="border-b border-slate-200 text-[10px] uppercase tracking-wider text-slate-500">
+                  <th class="px-5 py-2.5 font-semibold">ID</th>
+                  <th class="px-3 py-2.5 font-semibold">Paket</th>
+                  <th class="px-3 py-2.5 font-semibold">Kategori</th>
+                  <th class="px-3 py-2.5 font-semibold">Durasi</th>
+                  <th class="px-3 py-2.5 font-semibold">Tarif</th>
+                  <th class="px-3 py-2.5 font-semibold">Status</th>
+                  <th class="px-3 py-2.5 pr-5 font-semibold">Aksi</th>
+                </tr>
+              </thead>
+              <tbody id="tarifTableBody" class="divide-y divide-slate-100"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- SUB-TAB 5: LAPORAN & EXPORT CSV (ADMIN ONLY) -->
+        <div id="subtab-laporan" class="erm-panel hidden space-y-5">
+          <div class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+            <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-5 py-4">
+              <div>
+                <h3 class="text-sm font-bold text-slate-900">Laporan Kunjungan &amp; Pendapatan</h3>
+                <p class="text-[11px] text-slate-500">Rekap transaksi lunas dan export CSV.</p>
+              </div>
+              <button onclick="exportBookingsCsv()" class="rounded-xl bg-emerald-600 px-4 py-2 text-xs font-semibold text-white shadow-sm transition hover:bg-emerald-700">Export CSV</button>
+            </div>
+            <div id="reportSummaryBox" class="grid grid-cols-1 gap-3 p-5 sm:grid-cols-3"></div>
+            <div class="overflow-x-auto">
+              <table class="w-full border-collapse text-left text-xs">
+                <thead>
+                  <tr class="border-b border-slate-200 text-[10px] uppercase tracking-wider text-slate-500">
+                    <th class="px-5 py-2.5 font-semibold">Tanggal</th>
+                    <th class="px-3 py-2.5 font-semibold">ID</th>
+                    <th class="px-3 py-2.5 font-semibold">Bayi</th>
+                    <th class="px-3 py-2.5 font-semibold">Layanan</th>
+                    <th class="px-3 py-2.5 font-semibold">Metode</th>
+                    <th class="px-3 py-2.5 pr-5 font-semibold">Total</th>
+                  </tr>
+                </thead>
+                <tbody id="paidVisitsBody" class="divide-y divide-slate-100"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+            <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-5 py-4">
+              <div>
+                <h3 class="text-sm font-bold text-slate-900">Buku Keuangan Lain</h3>
+                <p class="text-[11px] text-slate-500">Pemasukan/pengeluaran di luar sesi, termasuk belanja stok.</p>
+              </div>
+              <button onclick="openKeuanganModal()" class="rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50">+ Transaksi</button>
+            </div>
+            <div class="overflow-x-auto">
+              <table class="w-full border-collapse text-left text-xs">
+                <thead>
+                  <tr class="border-b border-slate-200 text-[10px] uppercase tracking-wider text-slate-500">
+                    <th class="px-5 py-2.5 font-semibold">Tanggal</th>
+                    <th class="px-3 py-2.5 font-semibold">Tipe</th>
+                    <th class="px-3 py-2.5 font-semibold">Kategori</th>
+                    <th class="px-3 py-2.5 font-semibold">Keterangan</th>
+                    <th class="px-3 py-2.5 font-semibold">Jumlah</th>
+                    <th class="px-3 py-2.5 font-semibold">Oleh</th>
+                    <th class="px-3 py-2.5 pr-5 font-semibold">Aksi</th>
+                  </tr>
+                </thead>
+                <tbody id="keuanganTableBody" class="divide-y divide-slate-100"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <!-- SUB-TAB 6: STAF & AKUN (ADMIN ONLY) -->
+        <div id="subtab-staf" class="erm-panel hidden overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+          <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-5 py-4">
+            <div>
+              <h3 class="text-sm font-bold text-slate-900">Staf &amp; Akun Login</h3>
+              <p class="text-[11px] text-slate-500">PIN ter-hash di server. Reset PIN mencabut sesi lama akun tersebut.</p>
+            </div>
+            <button onclick="openStaffModal()" class="rounded-xl bg-sky-600 px-3.5 py-2 text-xs font-semibold text-white shadow-sm transition hover:bg-sky-700">+ Tambah Staf</button>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full border-collapse text-left text-xs">
+              <thead>
+                <tr class="border-b border-slate-200 text-[10px] uppercase tracking-wider text-slate-500">
+                  <th class="px-5 py-2.5 font-semibold">ID</th>
+                  <th class="px-3 py-2.5 font-semibold">Nama</th>
+                  <th class="px-3 py-2.5 font-semibold">Peran</th>
+                  <th class="px-3 py-2.5 font-semibold">Status</th>
+                  <th class="px-3 py-2.5 font-semibold">Dibuat</th>
+                  <th class="px-3 py-2.5 pr-5 font-semibold">Aksi</th>
+                </tr>
+              </thead>
+              <tbody id="staffTableBody" class="divide-y divide-slate-100"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL 1: SCREENING TTV & ASESMEN SOAP                                 -->
+  <!-- ===================================================================== -->
+  <div id="ermModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 p-4">
+    <div class="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white p-6 shadow-xl">
+      <div class="mb-4 flex items-start justify-between border-b border-slate-100 pb-3">
+        <div>
+          <h3 class="text-base font-bold text-slate-900">Pemeriksaan Pra-Spa (TTV) &amp; Asesmen SOAP</h3>
+          <p id="ermModalSub" class="text-xs text-slate-500"></p>
+        </div>
+        <button onclick="closeModal('ermModal')" class="rounded-lg p-1 text-slate-500 hover:bg-slate-100 hover:text-slate-700" aria-label="Tutup"><span aria-hidden="true">✕</span></button>
+      </div>
+
+      <form onsubmit="saveErmExamination(event)" class="space-y-4 text-xs">
+        <input type="hidden" id="ermBookingId" />
+
+        <div class="rounded-xl border border-sky-100 bg-sky-50/50 p-3.5">
+          <div class="mb-2 font-bold text-sky-800">A. Tanda Vital (TTV) &amp; Pertumbuhan Bayi</div>
+          <div class="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            <div>
+              <label class="mb-1 block font-semibold text-slate-700">Suhu (°C) *</label>
+              <input type="number" step="0.1" id="ttvTemp" placeholder="36.6" required class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5" />
+            </div>
+            <div>
+              <label class="mb-1 block font-semibold text-slate-700">Berat Badan (kg)</label>
+              <input type="number" step="0.1" id="ttvWeight" placeholder="7.8" class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5" />
+            </div>
+            <div>
+              <label class="mb-1 block font-semibold text-slate-700">Panjang Badan (cm)</label>
+              <input type="number" step="0.1" id="ttvHeight" placeholder="68.5" class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5" />
+            </div>
+            <div>
+              <label class="mb-1 block font-semibold text-slate-700">Lingkar Kepala (cm)</label>
+              <input type="number" step="0.1" id="ttvHead" placeholder="42.0" class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5" />
+            </div>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div>
+            <label class="mb-1 block font-semibold text-slate-700">S · Subjective (Keluhan / Info Bunda)</label>
+            <textarea id="soapS" rows="2" placeholder="Contoh: Bayi tidur agak gelisah, nafsu menyusu baik" class="w-full rounded-lg border border-slate-300 p-2"></textarea>
+          </div>
+          <div>
+            <label class="mb-1 block font-semibold text-slate-700">O · Objective (Hasil Observasi Terapis)</label>
+            <textarea id="soapO" rows="2" placeholder="Contoh: Kulit bersih, tidak ada ruam, aktif bergerak di kolam" class="w-full rounded-lg border border-slate-300 p-2"></textarea>
+          </div>
+          <div>
+            <label class="mb-1 block font-semibold text-slate-700">A · Assessment (Evaluasi Sesi)</label>
+            <textarea id="soapA" rows="2" placeholder="Contoh: Bayi sehat, layak mengikuti Baby Swim 15 mnt + Massage" class="w-full rounded-lg border border-slate-300 p-2"></textarea>
+          </div>
+          <div>
+            <label class="mb-1 block font-semibold text-slate-700">P · Plan (Tindakan, Oil &amp; Edukasi Rumah)</label>
+            <textarea id="soapP" rows="2" placeholder="Contoh: Pijat relaksasi dgn chamomile oil, anjurkan menyusu setelah sesi" class="w-full rounded-lg border border-slate-300 p-2"></textarea>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div>
+            <label class="mb-1 block font-semibold text-slate-700">Update Status Kunjungan</label>
+            <select id="ermStatus" class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2">
+              <option value="Baru">Baru</option>
+              <option value="Terkonfirmasi">Terkonfirmasi</option>
+              <option value="Screening TTV">Screening TTV (Sedang Berlangsung)</option>
+              <option value="Selesai">Selesai Layanan</option>
+              <option value="Batal">Batal</option>
+            </select>
+          </div>
+          <div>
+            <label class="mb-1 block font-semibold text-slate-700">Nama Terapis / Bidan Pemeriksa</label>
+            <input type="text" id="ermTherapistName" placeholder="Contoh: Bd. Maya, S.Keb" class="w-full rounded-lg border border-slate-300 px-3 py-2" />
+          </div>
+        </div>
+
+        <div class="flex flex-wrap justify-between gap-2 border-t border-slate-100 pt-3">
+          <button type="button" onclick="printResumeDocument()" class="rounded-xl border border-slate-300 bg-white px-3.5 py-2 font-semibold text-slate-700 hover:bg-slate-50">Cetak Resume
+          </button>
+          <div class="flex gap-2">
+            <button type="button" onclick="closeModal('ermModal')" class="rounded-xl border border-slate-300 bg-white px-4 py-2 font-semibold text-slate-700">Batal</button>
+            <button type="submit" class="rounded-xl bg-sky-600 px-4 py-2 font-semibold text-white hover:bg-sky-700">Simpan Rekam Medis</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL 2: KASIR, PEMBAYARAN & CETAK STRUK NOTA                         -->
+  <!-- ===================================================================== -->
+  <div id="cashierModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 p-4">
+    <div class="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl">
+      <div class="mb-3 flex items-start justify-between border-b border-slate-100 pb-3">
+        <div>
+          <h3 class="text-base font-bold text-slate-900">Kasir &amp; Pembayaran Sesi</h3>
+          <p id="cashierSub" class="text-xs text-slate-500"></p>
+        </div>
+        <button onclick="closeModal('cashierModal')" class="rounded-lg p-1 text-slate-500 hover:bg-slate-100" aria-label="Tutup"><span aria-hidden="true">✕</span></button>
+      </div>
+
+      <div class="space-y-3 text-xs">
+        <input type="hidden" id="cashierBookingId" />
+        <div class="flex justify-between rounded-lg bg-slate-50 p-2.5">
+          <span class="text-slate-600">Tarif Paket Utama</span>
+          <span id="cashierBasePrice" class="font-bold text-slate-900">Rp0</span>
+        </div>
+        <div>
+          <label class="mb-1 block font-semibold text-slate-700">Biaya Tambahan / Add-On (Popok Renang, Ongkir, dll)</label>
+          <input type="number" id="cashierAddon" value="0" min="0" oninput="recalcCashierTotal()" class="w-full rounded-lg border border-slate-300 px-3 py-2" />
+        </div>
+        <div>
+          <label class="mb-1 block font-semibold text-slate-700">Potongan / Diskon Loyalty (Rp)</label>
+          <input type="number" id="cashierDiscount" value="0" min="0" oninput="recalcCashierTotal()" class="w-full rounded-lg border border-slate-300 px-3 py-2" />
+        </div>
+        <div>
+          <label class="mb-1 block font-semibold text-slate-700">Metode Pembayaran</label>
+          <select id="cashierMethod" class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2">
+            <option value="QRIS">QRIS</option>
+            <option value="Transfer Bank">Transfer Bank</option>
+            <option value="Tunai / Cash">Tunai / Cash</option>
+            <option value="Gratis Loyalty">Gratis Klaim Loyalty</option>
+          </select>
+        </div>
+        <div class="flex items-center justify-between rounded-xl border border-sky-200 bg-sky-50 px-3.5 py-2.5">
+          <span class="font-bold text-sky-900">Total Tagihan</span>
+          <span id="cashierGrandTotal" class="text-base font-bold text-sky-700">Rp0</span>
+        </div>
+      </div>
+
+      <div class="mt-4 flex flex-wrap justify-between gap-2 border-t border-slate-100 pt-3 text-xs">
+        <button type="button" onclick="printReceiptDocument()" class="rounded-xl border border-slate-300 bg-white px-3 py-2 font-semibold text-slate-700 hover:bg-slate-50">Cetak Nota
+        </button>
+        <div class="flex gap-2">
+          <button type="button" onclick="closeModal('cashierModal')" class="rounded-xl border border-slate-300 bg-white px-3.5 py-2 font-semibold text-slate-700">Tutup</button>
+          <button type="button" onclick="confirmPayment()" class="rounded-xl bg-emerald-600 px-4 py-2 font-semibold text-white hover:bg-emerald-700">Tandai Lunas</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL 3: FORM DINAMIS (WALK-IN / PASIEN / STOK / TARIF / KEUANGAN / STAF) -->
+  <!-- ===================================================================== -->
+  <div id="quickModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 p-4">
+    <div class="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl">
+      <div class="mb-3 flex items-center justify-between border-b border-slate-100 pb-2.5">
+        <h3 id="quickModalTitle" class="text-base font-bold text-slate-900">Form Tambah</h3>
+        <button onclick="closeModal('quickModal')" class="rounded-lg p-1 text-slate-500 hover:bg-slate-100" aria-label="Tutup"><span aria-hidden="true">✕</span></button>
+      </div>
+      <div id="quickModalBody" class="text-xs"></div>
+    </div>
+  </div>
+
+  <script>
+'use strict';
+
+/**
+ * Local preview harness. Mirrors the rpc(action, payload) contract in Code.gs
+ * with an in-memory dataset so the client can be clicked through without
+ * Apps Script. Responses are plain objects: { ok:true, data } / { ok:false, error, code }.
+ *
+ * Generated preview only, not deployed.
+ */
+
+(function () {
+  var APP = {
+    businessName: 'Nakes Up Klinik',
+    adminWa: '6287768836616',
+    loyaltyTarget: 5,
+    timeSlots: ['09:00', '10:30', '12:00', '13:30', '15:00', '16:30'],
+  };
+
+  function iso(d) {
+    var m = ('0' + (d.getMonth() + 1)).slice(-2);
+    var day = ('0' + d.getDate()).slice(-2);
+    return d.getFullYear() + '-' + m + '-' + day;
+  }
+  function today() { return iso(new Date()); }
+  function shift(days) { var d = new Date(); d.setDate(d.getDate() + days); return iso(d); }
+  function now() { return iso(new Date()) + ' ' + new Date().toTimeString().slice(0, 8); }
+  function rupiahNum(v) { return Number(v) || 0; }
+
+  var db = {
+    pengguna: [
+      { id: 'USR-001', nama: 'Admin Nakes Up', peran: 'admin', aktif: true, dibuat: '2026-01-01 08:00:00' },
+      { id: 'USR-002', nama: 'Ns. Ni Luh Putu Ayu Prasiska', peran: 'petugas', aktif: true, dibuat: '2026-01-01 08:00:00' },
+    ],
+    pins: { 'USR-001': '1234', 'USR-002': '5678' },
+    pasien: [
+      { id: 'PSN-20261213-001', nama_bayi: 'Arka Putra', tgl_lahir: '2026-06-02', jenis_kelamin: 'L', nama_ortu: 'Dinda', hubungan: 'Ibu', no_hp: '6281211112222', alamat: 'Jl. Kenanga 3', alergi: 'Lotion beraroma', catatan: '', dibuat: now() },
+      { id: 'PSN-20261213-002', nama_bayi: 'Bima Adi', tgl_lahir: '2025-11-18', jenis_kelamin: 'L', nama_ortu: 'Yusuf', hubungan: 'Ayah', no_hp: '6281233334444', alamat: 'Jl. Anggrek 8', alergi: '-', catatan: '', dibuat: now() },
+      { id: 'PSN-20261213-003', nama_bayi: 'Cinta Laras', tgl_lahir: '2026-09-20', jenis_kelamin: 'P', nama_ortu: 'Maya', hubungan: 'Ibu', no_hp: '6281255556666', alamat: 'Jl. Mawar 21', alergi: '-', catatan: '', dibuat: now() },
+    ],
+    layanan: [],
+    kunjungan: [],
+    stok: [
+      { id: 'STK-001', nama: 'Organic Lavender Baby Oil (100ml)', kategori: 'Minyak Pijat', satuan: 'botol', jumlah: 14, minimum: 5, harga_beli: 45000, aktif: true },
+      { id: 'STK-002', nama: 'Swim Diaper / Popok Renang M', kategori: 'Perlengkapan', satuan: 'pcs', jumlah: 28, minimum: 10, harga_beli: 6500, aktif: true },
+      { id: 'STK-003', nama: 'Cairan NaCl / Nebulizer Kit', kategori: 'Terapi', satuan: 'pcs', jumlah: 12, minimum: 5, harga_beli: 15000, aktif: true },
+      { id: 'STK-004', nama: 'Stapler Tindik Bayi Steril', kategori: 'Perlengkapan', satuan: 'pasang', jumlah: 8, minimum: 4, harga_beli: 25000, aktif: true },
+    ],
+    mutasi: [],
+    keuangan: [],
+    sessions: {},
+    seq: { pasien: 3, layanan: 0, kunjungan: 0, stok: 4, mutasi: 0, keuangan: 0, pengguna: 2, trx: 0 },
+  };
+
+  // Seed 27 layanan persis seperti Code.gs
+  [
+    ['Paket 1: Baby Spa', 'Paket Spa Baby', 45, 100000, 75000, 'Berenang + Massage Baby'],
+    ['Paket 2: Baby Spa Premium', 'Paket Spa Baby', 60, 125000, 100000, 'Berenang + Massage Baby + Brain Gym'],
+    ['Paket 3: Baby Spa Premium Komplit', 'Paket Spa Baby', 60, 150000, 125000, 'Berenang + Massage Baby + Brain Gym + Baby Gym'],
+    ['Baby Massage + Baby Gym (0–12 Bln)', 'Usia 0–12 Bln', 45, 0, 60000, 'Massage seluruh badan bayi + baby gym durasi 35–45 menit'],
+    ['Massage Terapi Sakit (0–12 Bln)', 'Usia 0–12 Bln', 20, 0, 20000, 'Pijatan di titik tertentu sesuai keluhan (batuk/pilek/sembelit/kolik)'],
+    ['Terapi Treatment Batuk Pilek (0–12 Bln)', 'Usia 0–12 Bln', 45, 0, 120000, 'Massage seluruh badan bayi, terapi bapil, nebulizer, sinar infrared'],
+    ['Toddler Massage (12–24 Bln)', 'Usia 12–24 Bln', 45, 0, 65000, 'Massage seluruh badan bayi durasi 35–45 menit'],
+    ['Massage Terapi Sakit (12–24 Bln)', 'Usia 12–24 Bln', 20, 0, 20000, 'Pijatan di titik tertentu sesuai keluhan (batuk/pilek/sembelit/kolik)'],
+    ['Terapi Treatment Batuk Pilek (12–24 Bln)', 'Usia 12–24 Bln', 45, 0, 120000, 'Massage seluruh badan bayi, terapi bapil, nebulizer, sinar infrared'],
+    ['Kids Massage (> 24 Bln)', 'Usia > 24 Bln', 60, 0, 75000, 'Massage seluruh badan anak durasi 60 menit'],
+    ['Massage Terapi Sakit (> 24 Bln)', 'Usia > 24 Bln', 20, 0, 20000, 'Pijatan di titik tertentu sesuai keluhan (batuk/pilek/sembelit/kolik)'],
+    ['Terapi Treatment Batuk Pilek (> 24 Bln)', 'Usia > 24 Bln', 60, 0, 125000, 'Massage seluruh badan anak, terapi bapil, nebulizer, sinar infrared'],
+    ['Massage GTM (Stimulasi Nafsu Makan)', 'Babycare Lainnya', 30, 0, 55000, 'Pijat stimulasi nafsu makan untuk si kecil yang sedang GTM'],
+    ['Massage Baby Brain', 'Babycare Lainnya', 30, 0, 60000, 'Pijat stimulasi perkembangan otak bayi'],
+    ['Massage Baby Gym Ball', 'Babycare Lainnya', 30, 0, 60000, 'Pijat & latihan motorik menggunakan gym ball'],
+    ['Massage Baby Gym', 'Babycare Lainnya', 30, 0, 50000, 'Pijat lembut & stimulasi baby gym'],
+    ['Massage Batuk Pilek', 'Babycare Lainnya', 30, 0, 55000, 'Pijat khusus area dada, punggung & sinus untuk meredakan bapil'],
+    ['Massage Baby Kolik', 'Babycare Lainnya', 30, 0, 55000, 'Pijat lembut area perut untuk membantu meredakan kolik & kembung'],
+    ['Cukur Gundul Bayi', 'Babycare Lainnya', 30, 0, 30000, 'Perawatan cukur rambut bayi dengan alat steril & lembut'],
+    ['Nebulizer', 'Babycare Lainnya', 20, 0, 25000, 'Terapi uap untuk membantu melegakan saluran pernapasan'],
+    ['Cuci Hidung', 'Babycare Lainnya', 15, 0, 25000, 'Pembersihan rongga hidung bayi agar bernapas lebih lega'],
+    ['Tindik Bayi (Stapler Modern)', 'Babycare Lainnya', 15, 0, 50000, 'Tindik bayi higienis, cepat, dan minim nyeri dengan stapler modern'],
+    ['Terapi Sinar Infrared (Baby)', 'Babycare Lainnya', 15, 0, 25000, 'Terapi penghangatan sinar infrared untuk relaksasi & bapil'],
+    ['Paket Massage Ibu Nifas', 'Mom Care', 60, 0, 75000, 'Perawatan pijat pemulihan untuk ibu pasca melahirkan'],
+    ['Pijat Oksitosin (Melancarkan ASI)', 'Mom Care', 30, 0, 50000, 'Pijat punggung lembut untuk membantu melancarkan produksi ASI'],
+    ['Massage Mom Non Bumil + Totok Wajah', 'Mom Care', 60, 0, 75000, 'Pijat relaksasi ibu (non-hamil) dilengkapi totok wajah'],
+    ['Terapi Sinar Infrared (Mom Care)', 'Mom Care', 20, 0, 25000, 'Terapi penghangatan sinar infrared untuk relaksasi otot ibu'],
+  ].forEach(function (row, i) {
+    db.layanan.push({
+      id: 'LAY-' + ('00' + (i + 1)).slice(-3),
+      nama: row[0],
+      kategori: row[1],
+      durasi_menit: row[2],
+      harga_normal: row[3],
+      harga: row[4],
+      keterangan: row[5],
+      aktif: true,
+    });
+    db.seq.layanan++;
+  });
+
+  // Seed kunjungan hari ini & kemarin
+  function addVisit(patientId, layananId, tanggal, jam, status, bayar, metode, extra) {
+    var svc = db.layanan.filter(function (l) { return l.id === layananId; })[0];
+    db.seq.kunjungan++;
+    var v = {
+      id: 'KNJ-' + tanggal.replace(/-/g, '') + '-' + ('00' + db.seq.kunjungan).slice(-3),
+      pasien_id: patientId,
+      tanggal: tanggal,
+      jam: jam,
+      durasi_menit: svc.durasi_menit,
+      layanan_id: layananId,
+      terapis: '',
+      status: status,
+      keluhan: '',
+      subjektif: '',
+      bb: '',
+      tb: '',
+      lk: '',
+      suhu: '',
+      objektif: '',
+      assessment: '',
+      plan: '',
+      catatan_treatment: '',
+      harga: svc.harga,
+      diskon: 0,
+      total: svc.harga,
+      status_bayar: bayar,
+      metode_bayar: metode,
+      dibayar_pada: bayar === 'Lunas' ? now() : '',
+      dibuat: now(),
+      diubah: now(),
+    };
+    Object.assign(v, extra || {});
+    db.kunjungan.push(v);
+    return v;
+  }
+
+  addVisit('PSN-20261213-001', 'LAY-001', today(), '09:00', 'Terkonfirmasi', 'Belum Bayar', '-');
+  addVisit('PSN-20261213-002', 'LAY-007', today(), '10:30', 'Screening TTV', 'Belum Bayar', '-', { bb: '9.1', tb: '78.2', suhu: '36.7', subjektif: 'Bayi aktif' });
+  addVisit('PSN-20261213-003', 'LAY-002', today(), '13:30', 'Selesai', 'Lunas', 'QRIS', { bb: '6.8', tb: '64.1', lk: '41.5', suhu: '36.6', objektif: 'Kulit bersih', assessment: 'Sehat, sesi lancar', plan: 'Lanjut pijat 2 minggu' });
+  addVisit('PSN-20261213-001', 'LAY-013', shift(-1), '15:00', 'Selesai', 'Lunas', 'Tunai', { bb: '5.2', tb: '60.4' });
+  addVisit('PSN-20261213-003', 'LAY-025', shift(-2), '16:30', 'Selesai', 'Lunas', 'Transfer Bank', {});
+  addVisit('PSN-20261213-002', 'LAY-003', shift(1), '09:00', 'Baru', 'Belum Bayar', '-');
+
+  db.mutasi.push(
+    { id: 'MUT-0001', tanggal: today(), stok_id: 'STK-001', tipe: 'keluar', jumlah: 1, keterangan: 'Pemakaian sesi hari ini', kunjungan_id: '', oleh: 'Ns. Ni Luh Putu Ayu Prasiska', dibuat: now() },
+    { id: 'MUT-0002', tanggal: today(), stok_id: 'STK-002', tipe: 'keluar', jumlah: 2, keterangan: 'Popok renang 2 sesi', kunjungan_id: '', oleh: 'Admin Nakes Up', dibuat: now() },
+    { id: 'MUT-0003', tanggal: shift(-1), stok_id: 'STK-003', tipe: 'masuk', jumlah: 12, keterangan: 'Restok mingguan', kunjungan_id: '', oleh: 'Admin Nakes Up', dibuat: now() }
+  );
+  db.seq.mutasi = 3;
+
+  db.keuangan.push(
+    { id: 'TRX-0001', tanggal: shift(-1), tipe: 'Pemasukan', kategori: 'Layanan', keterangan: 'Pembayaran sesi Ibu Maya', metode: 'Transfer Bank', jumlah: 50000, referensi_id: '', oleh: 'Admin Nakes Up', dibuat: now() },
+    { id: 'TRX-0002', tanggal: shift(-2), tipe: 'Pengeluaran', kategori: 'Belanja Stok', keterangan: 'Restok NaCl 12 pcs', metode: 'Tunai', jumlah: 180000, referensi_id: 'MUT-0003', oleh: 'Admin Nakes Up', dibuat: now() }
+  );
+  db.seq.keuangan = 2;
+  db.seq.trx = 2;
+
+  function nextId(prefix, key, pad) {
+    db.seq[key]++;
+    return prefix + ('000' + db.seq[key]).slice(-(pad || 3));
+  }
+
+  function sortByDate(arr) {
+    return arr.slice().sort(function (a, b) { return String(b.dibuat || '').localeCompare(String(a.dibuat || '')); });
+  }
+
+  function find(list, id) {
+    return list.filter(function (x) { return String(x.id) === String(id); })[0];
+  }
+
+  function sessionUser(token) {
+    var s = db.sessions[token];
+    return s || null;
+  }
+
+  function requireSession(token) {
+    var s = sessionUser(token);
+    if (!s) throw rpcError('Sesi tidak valid atau sudah kedaluwarsa. Silakan login kembali.', 'UNAUTHORIZED');
+    return s;
+  }
+
+  function isAdmin(user) {
+    var p = String(user.peran || '').toLowerCase();
+    return p === 'admin' || p === 'owner';
+  }
+
+  function rpcError(message, code) {
+    var e = new Error(message);
+    e.code = code || 'BAD_REQUEST';
+    return e;
+  }
+
+  function normalizePhone(phone) {
+    var d = String(phone || '').replace(/\D/g, '');
+    if (d.startsWith('0')) d = '62' + d.slice(1);
+    else if (d.startsWith('8')) d = '62' + d;
+    return d;
+  }
+
+  // ======================================================================
+  // Handlers
+  // ======================================================================
+  var handlers = {
+    'public.bootstrap': function () {
+      return {
+        config: {
+          version: '1.2.0-local',
+          businessName: APP.businessName,
+          adminWa: APP.adminWa,
+          loyaltyTarget: APP.loyaltyTarget,
+          timeSlots: APP.timeSlots,
+        },
+        layanan: db.layanan.filter(function (l) { return l.aktif; }),
+      };
+    },
+
+    'public.slots': function (payload) {
+      var dateStr = String(payload.tanggal || '');
+      return {
+        bookedSlots: db.kunjungan.filter(function (k) { return k.tanggal === dateStr && k.status !== 'Batal'; }).map(function (k) { return k.jam; }),
+      };
+    },
+
+    'public.book': function (payload) {
+      var tanggal = String(payload.tanggal || '');
+      var jam = String(payload.jam || '');
+      var layananId = String(payload.layanan_id || '');
+      var namaBayi = String(payload.nama_bayi || '').trim();
+      var namaOrtu = String(payload.nama_ortu || '').trim();
+      var noHp = normalizePhone(payload.no_hp);
+
+      if (APP.timeSlots.indexOf(jam) === -1) throw rpcError('Slot jam yang dipilih tidak tersedia.', 'BAD_REQUEST');
+      if (!layananId || !namaBayi || !namaOrtu || noHp.length < 9) {
+        throw rpcError('Lengkapi nama bayi, nama orang tua, layanan, dan nomor WhatsApp aktif.', 'BAD_REQUEST');
+      }
+
+      if (db.kunjungan.some(function (k) { return k.tanggal === tanggal && k.jam === jam && k.status !== 'Batal'; })) {
+        throw rpcError('Slot jam ' + jam + ' pada ' + tanggal + ' baru saja terisi. Silakan pilih jam lain.', 'CONFLICT');
+      }
+
+      var layanan = db.layanan.filter(function (l) { return l.id === layananId && l.aktif; })[0];
+      if (!layanan) throw rpcError('Paket layanan tidak ditemukan atau sedang nonaktif.', 'NOT_FOUND');
+
+      var pasien = db.pasien.filter(function (p) { return p.no_hp === noHp && p.nama_bayi.toLowerCase() === namaBayi.toLowerCase(); })[0];
+      if (!pasien) {
+        pasien = {
+          id: 'PSN-' + tanggal.replace(/-/g, '') + '-' + ('00' + (++db.seq.pasien)).slice(-3),
+          nama_bayi: namaBayi,
+          tgl_lahir: String(payload.tgl_lahir || ''),
+          jenis_kelamin: String(payload.jenis_kelamin || '-'),
+          nama_ortu: namaOrtu,
+          hubungan: String(payload.hubungan || 'Ibu'),
+          no_hp: noHp,
+          alamat: String(payload.alamat || '-'),
+          alergi: String(payload.alergi || '-'),
+          catatan: String(payload.catatan || ''),
+          dibuat: now(),
+        };
+        db.pasien.push(pasien);
+      }
+
+      var kunjungan = addVisit(pasien.id, layanan.id, tanggal, jam, 'Baru', 'Belum Bayar', '-', {
+        keluhan: String(payload.keluhan || ''),
+        subjektif: String(payload.keluhan || ''),
+      });
+      return { kunjungan: kunjungan, pasien: pasien, layanan: layanan, adminWa: APP.adminWa };
+    },
+
+    'auth.login': function (payload) {
+      var pin = String(payload.pin || '').trim();
+      var user = db.pengguna.filter(function (u) { return u.aktif && db.pins[u.id] === pin; })[0];
+      if (!user) throw rpcError('PIN tidak valid atau akun nonaktif.', 'UNAUTHORIZED');
+      var token = 'mock-' + Math.random().toString(36).slice(2) + Date.now().toString(36);
+      db.sessions[token] = { id: user.id, nama: user.nama, peran: user.peran };
+      return { token: token, user: { id: user.id, nama: user.nama, peran: user.peran }, expiresIn: 21600 };
+    },
+
+    'auth.logout': function (payload) {
+      delete db.sessions[payload.token];
+      return { loggedOut: true };
+    },
+
+    'ops.bootstrap': function (payload) {
+      var user = requireSession(payload.token);
+      var admin = isAdmin(user);
+      return {
+        user: { id: user.id, nama: user.nama, peran: user.peran },
+        pasien: sortByDate(db.pasien),
+        layanan: db.layanan.slice(),
+        kunjungan: sortByDate(db.kunjungan),
+        stok: db.stok.slice(),
+        mutasi: db.mutasi.slice().reverse().slice(0, 60),
+        keuangan: admin ? db.keuangan.slice().reverse() : [],
+        pengguna: admin ? db.pengguna.map(function (u) { return { id: u.id, nama: u.nama, peran: u.peran, aktif: u.aktif, dibuat: u.dibuat }; }) : [],
+      };
+    },
+
+    'pasien.save': function (payload, user) {
+      requireSession(payload.token);
+      var item = payload.data || {};
+      var namaBayi = String(item.nama_bayi || '').trim();
+      var namaOrtu = String(item.nama_ortu || '').trim();
+      if (!namaBayi || !namaOrtu) throw rpcError('Nama bayi dan nama orang tua wajib diisi.', 'BAD_REQUEST');
+
+      var clean = {
+        nama_bayi: namaBayi,
+        tgl_lahir: String(item.tgl_lahir || ''),
+        jenis_kelamin: String(item.jenis_kelamin || '-'),
+        nama_ortu: namaOrtu,
+        hubungan: String(item.hubungan || 'Ibu'),
+        no_hp: normalizePhone(item.no_hp),
+        alamat: String(item.alamat || '-') || '-',
+        alergi: String(item.alergi || '-') || '-',
+        catatan: String(item.catatan || ''),
+      };
+
+      if (item.id) {
+        var existing = find(db.pasien, item.id);
+        if (!existing) throw rpcError('Data pasien tidak ditemukan.', 'NOT_FOUND');
+        Object.assign(existing, clean);
+        return existing;
+      }
+
+      var pasien = Object.assign({ id: 'PSN-' + today().replace(/-/g, '') + '-' + ('00' + (++db.seq.pasien)).slice(-3), dibuat: now() }, clean);
+      db.pasien.push(pasien);
+      return pasien;
+    },
+
+    'kunjungan.save': function (payload, user) {
+      var item = payload.data || {};
+      if (item.id) {
+        var visit = find(db.kunjungan, item.id);
+        if (!visit) throw rpcError('Data kunjungan tidak ditemukan.', 'NOT_FOUND');
+        var status = String(item.status || 'Screening TTV');
+        if (['Baru', 'Terkonfirmasi', 'Screening TTV', 'Selesai', 'Batal'].indexOf(status) === -1) {
+          throw rpcError('Status kunjungan tidak valid.', 'BAD_REQUEST');
+        }
+        Object.assign(visit, {
+          terapis: String(item.terapis || user.nama),
+          status: status,
+          keluhan: String(item.keluhan || ''),
+          subjektif: String(item.subjektif || ''),
+          bb: String(item.bb || ''),
+          tb: String(item.tb || ''),
+          lk: String(item.lk || ''),
+          suhu: String(item.suhu || ''),
+          objektif: String(item.objektif || ''),
+          assessment: String(item.assessment || ''),
+          plan: String(item.plan || ''),
+          catatan_treatment: String(item.catatan_treatment || ''),
+          diubah: now(),
+        });
+        return visit;
+      }
+
+      var pasien = find(db.pasien, item.pasien_id);
+      if (!pasien) throw rpcError('Pasien tidak ditemukan. Tambahkan data pasien terlebih dahulu.', 'NOT_FOUND');
+      var layanan = db.layanan.filter(function (l) { return l.id === item.layanan_id && l.aktif; })[0];
+      if (!layanan) throw rpcError('Layanan tidak valid atau sedang nonaktif.', 'NOT_FOUND');
+
+      var tanggal = String(item.tanggal || today());
+      var jam = String(item.jam || '09:00');
+      if (db.kunjungan.some(function (k) { return k.tanggal === tanggal && k.jam === jam && k.status !== 'Batal'; })) {
+        throw rpcError('Slot ' + tanggal + ' jam ' + jam + ' sudah terisi kunjungan lain.', 'CONFLICT');
+      }
+
+      return addVisit(pasien.id, layanan.id, tanggal, jam, 'Terkonfirmasi', 'Belum Bayar', '-', {
+        terapis: String(item.terapis || user.nama),
+        keluhan: String(item.keluhan || ''),
+      });
+    },
+
+    'kunjungan.pay': function (payload, user) {
+      if (!isAdmin(requireSession(payload.token))) throw rpcError('Aksi ini hanya dapat diakses oleh Admin.', 'FORBIDDEN');
+      var item = payload.data || {};
+      var visit = find(db.kunjungan, item.id);
+      if (!visit) throw rpcError('Data kunjungan tidak ditemukan.', 'NOT_FOUND');
+      if (visit.status === 'Batal') throw rpcError('Kunjungan berstatus Batal tidak dapat ditandai Lunas.', 'BAD_REQUEST');
+
+      var harga = rupiahNum(item.harga);
+      var diskon = rupiahNum(item.diskon || 0);
+      if (diskon > harga) throw rpcError('Diskon tidak boleh melebihi harga layanan.', 'BAD_REQUEST');
+
+      Object.assign(visit, {
+        harga: harga,
+        diskon: diskon,
+        total: harga - diskon,
+        status_bayar: 'Lunas',
+        metode_bayar: String(item.metode_bayar || 'QRIS'),
+        dibayar_pada: now(),
+        status: 'Selesai',
+        diubah: now(),
+      });
+      return visit;
+    },
+
+    'stok.save': function (payload, user) {
+      requireSession(payload.token);
+      var item = payload.data || {};
+      var nama = String(item.nama || '').trim();
+      if (!nama) throw rpcError('Nama barang wajib diisi.', 'BAD_REQUEST');
+
+      if (item.id) {
+        var existing = find(db.stok, item.id);
+        if (!existing) throw rpcError('Item stok tidak ditemukan.', 'NOT_FOUND');
+        Object.assign(existing, {
+          nama: nama,
+          kategori: String(item.kategori || 'Perlengkapan'),
+          satuan: String(item.satuan || 'pcs'),
+          minimum: rupiahNum(item.minimum),
+          harga_beli: rupiahNum(item.harga_beli),
+          aktif: item.aktif !== false,
+        });
+        return existing;
+      }
+
+      var newItem = {
+        id: nextId('STK-', 'stok', 3),
+        nama: nama,
+        kategori: String(item.kategori || 'Perlengkapan'),
+        satuan: String(item.satuan || 'pcs'),
+        jumlah: rupiahNum(item.jumlah || 0),
+        minimum: rupiahNum(item.minimum !== undefined ? item.minimum : 5),
+        harga_beli: rupiahNum(item.harga_beli),
+        aktif: true,
+      };
+      db.stok.push(newItem);
+      return newItem;
+    },
+
+    'stok.mutate': function (payload, user) {
+      var session = requireSession(payload.token);
+      var item = payload.data || {};
+      var target = find(db.stok, item.stok_id);
+      if (!target) throw rpcError('Item stok tidak ditemukan.', 'NOT_FOUND');
+
+      var tipe = String(item.tipe || '').toLowerCase();
+      if (['masuk', 'keluar'].indexOf(tipe) === -1) throw rpcError('Tipe mutasi stok harus "masuk" atau "keluar".', 'BAD_REQUEST');
+      var qty = rupiahNum(item.jumlah);
+      if (qty <= 0) throw rpcError('Jumlah mutasi harus lebih dari 0.', 'BAD_REQUEST');
+
+      var newQty = tipe === 'masuk' ? target.jumlah + qty : target.jumlah - qty;
+      if (newQty < 0) throw rpcError('Stok tidak mencukupi (tersisa ' + target.jumlah + ' ' + target.satuan + ').', 'BAD_REQUEST');
+
+      target.jumlah = newQty;
+      var mutasi = {
+        id: nextId('MUT-', 'mutasi', 4),
+        tanggal: today(),
+        stok_id: target.id,
+        tipe: tipe,
+        jumlah: qty,
+        keterangan: String(item.keterangan || ''),
+        kunjungan_id: String(item.kunjungan_id || ''),
+        oleh: session.nama,
+        dibuat: now(),
+      };
+      db.mutasi.push(mutasi);
+
+      var biaya = rupiahNum(item.biaya_belanja || 0);
+      if (tipe === 'masuk' && biaya > 0 && isAdmin(session)) {
+        db.keuangan.push({
+          id: nextId('TRX-', 'keuangan', 4),
+          tanggal: today(),
+          tipe: 'Pengeluaran',
+          kategori: 'Belanja Stok',
+          keterangan: 'Restok ' + qty + ' ' + target.satuan + ' ' + target.nama + (mutasi.keterangan ? ' (' + mutasi.keterangan + ')' : ''),
+          metode: String(item.metode_bayar || 'Tunai'),
+          jumlah: biaya,
+          referensi_id: mutasi.id,
+          oleh: session.nama,
+          dibuat: now(),
+        });
+      }
+
+      return { stok: target, mutasi: mutasi };
+    },
+
+    'layanan.save': function (payload, user) {
+      if (!isAdmin(requireSession(payload.token))) throw rpcError('Aksi ini hanya dapat diakses oleh Admin.', 'FORBIDDEN');
+      var item = payload.data || {};
+      var nama = String(item.nama || '').trim();
+      if (!nama) throw rpcError('Nama layanan wajib diisi.', 'BAD_REQUEST');
+
+      if (item.id) {
+        var existing = find(db.layanan, item.id);
+        if (!existing) throw rpcError('Layanan tidak ditemukan.', 'NOT_FOUND');
+        Object.assign(existing, {
+          nama: nama,
+          kategori: String(item.kategori || 'Babycare Lainnya'),
+          durasi_menit: rupiahNum(item.durasi_menit || 30),
+          harga_normal: rupiahNum(item.harga_normal),
+          harga: rupiahNum(item.harga),
+          keterangan: String(item.keterangan || ''),
+          aktif: item.aktif !== false,
+        });
+        return existing;
+      }
+
+      var svc = {
+        id: 'LAY-' + ('00' + (++db.seq.layanan)).slice(-3),
+        nama: nama,
+        kategori: String(item.kategori || 'Babycare Lainnya'),
+        durasi_menit: rupiahNum(item.durasi_menit || 30),
+        harga_normal: rupiahNum(item.harga_normal),
+        harga: rupiahNum(item.harga),
+        keterangan: String(item.keterangan || ''),
+        aktif: true,
+      };
+      db.layanan.push(svc);
+      return svc;
+    },
+
+    'layanan.toggle': function (payload, user) {
+      if (!isAdmin(requireSession(payload.token))) throw rpcError('Aksi ini hanya dapat diakses oleh Admin.', 'FORBIDDEN');
+      var svc = find(db.layanan, payload.id);
+      if (!svc) throw rpcError('Layanan tidak ditemukan.', 'NOT_FOUND');
+      svc.aktif = Boolean(payload.aktif);
+      return svc;
+    },
+
+    'keuangan.save': function (payload, user) {
+      var session = requireSession(payload.token);
+      if (!isAdmin(session)) throw rpcError('Aksi ini hanya dapat diakses oleh Admin.', 'FORBIDDEN');
+      var item = payload.data || {};
+      var keterangan = String(item.keterangan || '').trim();
+      var jumlah = rupiahNum(item.jumlah);
+      var tipe = String(item.tipe || 'Pengeluaran');
+      if (!keterangan) throw rpcError('Keterangan transaksi wajib diisi.', 'BAD_REQUEST');
+      if (jumlah <= 0) throw rpcError('Nominal transaksi harus lebih dari 0.', 'BAD_REQUEST');
+      if (['Pemasukan', 'Pengeluaran'].indexOf(tipe) === -1) throw rpcError('Tipe transaksi tidak valid.', 'BAD_REQUEST');
+
+      var trx = {
+        id: nextId('TRX-', 'keuangan', 4),
+        tanggal: String(item.tanggal || today()),
+        tipe: tipe,
+        kategori: String(item.kategori || 'Operasional'),
+        keterangan: keterangan,
+        metode: String(item.metode || 'Tunai'),
+        jumlah: jumlah,
+        referensi_id: '',
+        oleh: session.nama,
+        dibuat: now(),
+      };
+      db.keuangan.push(trx);
+      return trx;
+    },
+
+    'keuangan.delete': function (payload, user) {
+      if (!isAdmin(requireSession(payload.token))) throw rpcError('Aksi ini hanya dapat diakses oleh Admin.', 'FORBIDDEN');
+      var idx = db.keuangan.findIndex(function (t) { return String(t.id) === String(payload.id); });
+      if (idx === -1) throw rpcError('Transaksi tidak ditemukan.', 'NOT_FOUND');
+      db.keuangan.splice(idx, 1);
+      return { deleted: true };
+    },
+
+    'pengguna.save': function (payload, user) {
+      var session = requireSession(payload.token);
+      if (!isAdmin(session)) throw rpcError('Aksi ini hanya dapat diakses oleh Admin.', 'FORBIDDEN');
+      var item = payload.data || {};
+      var nama = String(item.nama || '').trim();
+      var pin = String(item.pin || '').trim();
+      var peran = isAdmin({ peran: item.peran }) ? 'admin' : 'petugas';
+      if (!nama) throw rpcError('Nama staf wajib diisi.', 'BAD_REQUEST');
+      if (pin && pin.length < 4) throw rpcError('PIN minimal 4 karakter.', 'BAD_REQUEST');
+
+      if (item.id) {
+        var existing = find(db.pengguna, item.id);
+        if (!existing) throw rpcError('Akun pengguna tidak ditemukan.', 'NOT_FOUND');
+        existing.nama = nama;
+        existing.peran = peran;
+        existing.aktif = item.aktif !== false;
+        if (pin) {
+          if (db.pengguna.some(function (u) { return u.aktif && u.id !== existing.id && db.pins[u.id] === pin; })) {
+            throw rpcError('PIN tersebut sudah digunakan oleh akun aktif lain.', 'CONFLICT');
+          }
+          db.pins[existing.id] = pin;
+        }
+        // revoke sesi lama akun ini
+        Object.keys(db.sessions).forEach(function (t) {
+          if (db.sessions[t].id === existing.id) delete db.sessions[t];
+        });
+        return existing;
+      }
+
+      if (!pin) throw rpcError('PIN login wajib diisi untuk akun baru.', 'BAD_REQUEST');
+      if (db.pengguna.some(function (u) { return u.aktif && db.pins[u.id] === pin; })) {
+        throw rpcError('PIN tersebut sudah digunakan oleh akun aktif lain.', 'CONFLICT');
+      }
+      var newUser = {
+        id: 'USR-' + ('00' + (++db.seq.pengguna)).slice(-3),
+        nama: nama,
+        peran: peran,
+        aktif: item.aktif !== false,
+        dibuat: now(),
+      };
+      db.pengguna.push(newUser);
+      db.pins[newUser.id] = pin;
+      return newUser;
+    },
+  };
+
+  function dispatch(action, payload) {
+    payload = payload && typeof payload === 'object' ? payload : {};
+    var handler = handlers[action];
+    if (!handler) return { ok: false, error: 'Aksi tidak dikenal: ' + action, code: 'NOT_FOUND' };
+    try {
+      var session = payload.token ? db.sessions[payload.token] || null : null;
+      return { ok: true, data: handler(payload, session) };
+    } catch (err) {
+      return { ok: false, error: err && err.message ? err.message : String(err), code: (err && err.code) || 'INTERNAL' };
+    }
+  }
+
+  // Stub google.script.run: runner baru tiap akses, seperti GAS asli
+  window.google = window.google || {};
+  window.google.script = {
+    run: {
+      withSuccessHandler: function (fn) {
+        var failureCb = null;
+        var runner = {
+          withFailureHandler: function (f) { failureCb = f; return runner; },
+          withUserObject: function () { return runner; },
+          rpc: function (action, payload) {
+            var res = dispatch(action, payload);
+            setTimeout(function () {
+              try {
+                // GAS memanggil success handler dengan objek {ok:false,...} juga;
+                // failure handler hanya untuk error transport.
+                if (fn) fn(res);
+              } catch (e) {
+                console.error(e);
+              }
+            }, 60);
+          },
+        };
+        return runner;
+      },
+    },
+  };
+})();
+
+</script>
+<script>
+(function () {
+  'use strict';
+
+  /* ======================================================================
+   * STATE
+   * ==================================================================== */
+  var state = {
+    token: '',
+    user: null,
+    snap: null,      // hasil ops.bootstrap
+    config: null,    // hasil public.bootstrap
+    services: [],    // layanan aktif untuk katalog publik
+    timeSlots: [],
+    businessName: 'Nakes Up Klinik',
+    adminWa: '',
+    loyaltyTarget: 5,
+    activeVisit: null,
+    serviceFilter: 'Semua',
+  };
+
+  var TOKEN_KEY = 'bs_token';
+
+  /* ======================================================================
+   * HELPERS
+   * ==================================================================== */
+  function $(id) { return document.getElementById(id); }
+
+  function rpc(action, payload) {
+    return new Promise(function (resolve, reject) {
+      if (!window.google || !google.script || !google.script.run) {
+        reject(new Error('google.script.run tidak tersedia.'));
+        return;
+      }
+      var body = payload || {};
+      if (state.token && body.token === undefined) body.token = state.token;
+      google.script.run
+        .withSuccessHandler(function (res) {
+          if (res && res.ok) {
+            resolve(res.data);
+          } else {
+            var err = new Error((res && res.error) || 'Permintaan gagal.');
+            err.code = res && res.code;
+            reject(err);
+          }
+        })
+        .withFailureHandler(function (err) {
+          reject(err instanceof Error ? err : new Error(String(err && err.message || err)));
+        })
+        .rpc(action, body);
+    });
+  }
+
+  function getTodayISO() {
+    var now = new Date();
+    var offset = now.getTimezoneOffset() * 60000;
+    return new Date(now.getTime() - offset).toISOString().split('T')[0];
+  }
+
+  function formatRupiah(num) {
+    return 'Rp' + Number(num || 0).toLocaleString('id-ID');
+  }
+
+  function formatAge(tglLahir) {
+    var d = new Date(tglLahir);
+    if (isNaN(d.getTime())) return '-';
+    var now = new Date();
+    var months = (now.getFullYear() - d.getFullYear()) * 12 + (now.getMonth() - d.getMonth());
+    if (now.getDate() < d.getDate()) months--;
+    if (months < 0) return '-';
+    if (months < 1) return 'Baru lahir';
+    if (months < 24) return months + ' bln';
+    return Math.floor(months / 12) + ' thn ' + (months % 12 ? (months % 12) + ' bln' : '');
+  }
+
+  function normalizePhone(phone) {
+    var d = String(phone || '').replace(/\D/g, '');
+    if (d.startsWith('0')) d = '62' + d.slice(1);
+    else if (d.startsWith('8')) d = '62' + d;
+    return d;
+  }
+
+  function escapeHtml(str) {
+    return String(str == null ? '' : str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+
+  function showToast(msg, isError) {
+    var box = $('toastBox');
+    box.textContent = msg;
+    box.className = 'fixed bottom-4 right-4 z-50 max-w-sm rounded-xl px-4 py-3 text-xs font-semibold shadow-lg transition-all ' +
+      (isError ? 'bg-rose-600 text-white' : 'bg-slate-900 text-white');
+    box.classList.remove('hidden');
+    clearTimeout(window._toastTimer);
+    window._toastTimer = setTimeout(function () { box.classList.add('hidden'); }, 3200);
+  }
+
+  window.openModal = function (id) {
+    var m = $(id);
+    m.classList.remove('hidden');
+    m.classList.add('flex');
+    m.setAttribute('role', 'dialog');
+    m.setAttribute('aria-modal', 'true');
+    var first = m.querySelector('input, select, textarea, button');
+    if (first) first.focus();
+  };
+
+  window.closeModal = function (id) {
+    var m = $(id);
+    m.classList.add('hidden');
+    m.classList.remove('flex');
+    m.removeAttribute('role');
+    m.removeAttribute('aria-modal');
+  };
+
+  // Esc menutup modal yang sedang terbuka
+  document.addEventListener('keydown', function (e) {
+    if (e.key !== 'Escape') return;
+    ['ermModal', 'cashierModal', 'quickModal'].forEach(function (id) {
+      var m = $(id);
+      if (m && !m.classList.contains('hidden')) closeModal(id);
+    });
+  });
+
+  function isAdmin() {
+    var peran = String((state.user && state.user.peran) || '').toLowerCase();
+    return peran === 'admin' || peran === 'owner';
+  }
+
+  function patientById(id) {
+    if (!state.snap) return null;
+    return state.snap.pasien.filter(function (p) { return p.id === id; })[0] || null;
+  }
+
+  function layananById(id) {
+    if (!state.snap) return null;
+    return state.snap.layanan.filter(function (l) { return l.id === id; })[0] || null;
+  }
+
+  function visitById(id) {
+    if (!state.snap) return null;
+    return state.snap.kunjungan.filter(function (k) { return k.id === id; })[0] || null;
+  }
+
+  function syncToken() {
+    try {
+      state.token = sessionStorage.getItem(TOKEN_KEY) || '';
+    } catch (e) {
+      state.token = '';
+    }
+  }
+
+  function storeToken(token) {
+    state.token = token || '';
+    try {
+      if (token) sessionStorage.setItem(TOKEN_KEY, token);
+      else sessionStorage.removeItem(TOKEN_KEY);
+    } catch (e) { /* storage bisa diblokir di sandbox */ }
+  }
+
+  /* ======================================================================
+   * BOOT: katalog publik
+   * ==================================================================== */
+  function bootPublic() {
+    return rpc('public.bootstrap').then(function (data) {
+      state.config = data.config || {};
+      state.businessName = state.config.businessName || 'Nakes Up Klinik';
+      state.adminWa = state.config.adminWa || '';
+      state.loyaltyTarget = Number(state.config.loyaltyTarget || 5);
+      state.timeSlots = state.config.timeSlots || [];
+      state.services = data.layanan || [];
+      if (!state.services.some(function (s) { return s.kategori === state.serviceFilter; })) {
+        state.serviceFilter = 'Semua';
+      }
+      $('navBrandName').textContent = state.businessName;
+      renderServices();
+      loadAvailableSlots();
+    }).catch(function (err) {
+      showToast('Gagal memuat katalog: ' + err.message, true);
+    });
+  }
+
+  window.addEventListener('DOMContentLoaded', function () {
+    var today = getTodayISO();
+    var dateInput = $('bookingDate');
+    dateInput.min = today;
+    dateInput.value = today;
+    $('filterDate').value = today;
+
+    bootPublic();
+
+    syncToken();
+    if (state.token) {
+      rpc('ops.bootstrap').then(function (data) {
+        state.user = data.user;
+        state.snap = data;
+        enterDashboard();
+      }).catch(function () {
+        storeToken('');
+      });
+    }
+  });
+
+  /* ======================================================================
+   * VIEW SWITCH
+   * ==================================================================== */
+  window.switchView = function (view) {
+    ['public', 'admin'].forEach(function (v) {
+      $(v + 'View').classList.toggle('hidden', v !== view);
+      var btn = $('tab' + v.charAt(0).toUpperCase() + v.slice(1) + 'Btn');
+      if (btn) {
+        if (v === view) {
+          btn.className = 'rounded-lg bg-white px-3 py-1.5 text-xs font-semibold text-sky-700 shadow-sm transition';
+        } else {
+          btn.className = 'rounded-lg px-3 py-1.5 text-xs font-semibold text-slate-600 transition hover:text-slate-900';
+        }
+      }
+    });
+  };
+
+  window.scrollToBooking = function () {
+    $('bookingSection').scrollIntoView({ behavior: 'smooth' });
+  };
+
+  /* ======================================================================
+   * PUBLIK: KATALOG, SLOT, BOOKING
+   * ==================================================================== */
+  var CATEGORY_META = {
+    'Paket Spa Baby': { icon: '01', bar: 'from-sky-400 to-cyan-400', iconBg: 'bg-sky-50 text-sky-600', text: 'text-sky-700', chip: 'bg-sky-50 text-sky-700' },
+    'Usia 0–12 Bln': { icon: '02', bar: 'from-cyan-400 to-teal-400', iconBg: 'bg-cyan-50 text-cyan-700', text: 'text-cyan-700', chip: 'bg-cyan-50 text-cyan-700' },
+    'Usia 12–24 Bln': { icon: '03', bar: 'from-amber-400 to-orange-400', iconBg: 'bg-amber-50 text-amber-700', text: 'text-amber-700', chip: 'bg-amber-50 text-amber-700' },
+    'Usia > 24 Bln': { icon: '04', bar: 'from-rose-400 to-pink-400', iconBg: 'bg-rose-50 text-rose-600', text: 'text-rose-600', chip: 'bg-rose-50 text-rose-600' },
+    'Babycare Lainnya': { icon: '05', bar: 'from-emerald-400 to-teal-400', iconBg: 'bg-emerald-50 text-emerald-700', text: 'text-emerald-700', chip: 'bg-emerald-50 text-emerald-700' },
+    'Mom Care': { icon: '06', bar: 'from-violet-400 to-fuchsia-400', iconBg: 'bg-violet-50 text-violet-700', text: 'text-violet-700', chip: 'bg-violet-50 text-violet-700' },
+  };
+
+  function categoryMeta(kategori) {
+    return CATEGORY_META[kategori] || { icon: '00', bar: 'from-slate-300 to-slate-400', iconBg: 'bg-slate-50 text-slate-600', text: 'text-slate-600', chip: 'bg-slate-100 text-slate-600' };
+  }
+
+  function renderServices() {
+    var selectEl = $('serviceId');
+    selectEl.innerHTML = state.services.map(function (svc) {
+      return '<option value="' + escapeHtml(svc.id) + '">' + escapeHtml(svc.nama) + ' (' + formatRupiah(svc.harga) + ')</option>';
+    }).join('');
+    renderServiceFilters();
+    renderServiceCards();
+  }
+
+  function renderServiceFilters() {
+    var current = state.serviceFilter || 'Semua';
+    var counts = {};
+    state.services.forEach(function (svc) {
+      counts[svc.kategori] = (counts[svc.kategori] || 0) + 1;
+    });
+
+    var chips = [{ label: 'Semua', count: state.services.length }].concat(Object.keys(counts).map(function (k) {
+      return { label: k, count: counts[k] };
+    }));
+
+    $('serviceFilters').innerHTML = chips.map(function (chip) {
+      var active = chip.label === current;
+      return '<button type="button" onclick="setServiceFilter(\'' + escapeHtml(chip.label) + '\')" class="' +
+        (active
+          ? 'rounded-full bg-slate-900 px-3.5 py-1.5 text-[11px] font-semibold text-white shadow-sm'
+          : 'rounded-full bg-white px-3.5 py-1.5 text-[11px] font-semibold text-slate-600 ring-1 ring-slate-200 hover:bg-slate-50') +
+        ' whitespace-nowrap transition">' + escapeHtml(chip.label) +
+        ' <span class="' + (active ? 'text-white/70' : 'text-slate-500') + '">' + chip.count + '</span></button>';
+    }).join('');
+
+    var shown = state.services.filter(function (svc) {
+      return current === 'Semua' || svc.kategori === current;
+    }).length;
+    $('serviceCount').textContent = current === 'Semua'
+      ? state.services.length + ' layanan'
+      : shown + ' dari ' + state.services.length + ' layanan';
+  }
+
+  function renderServiceCards() {
+    var current = state.serviceFilter || 'Semua';
+    var list = state.services.filter(function (svc) {
+      return current === 'Semua' || svc.kategori === current;
+    });
+
+    // Kelompokkan per kategori, urutan mengikuti katalog
+    var groups = [];
+    list.forEach(function (svc) {
+      var group = groups.filter(function (g) { return g.kategori === svc.kategori; })[0];
+      if (!group) {
+        group = { kategori: svc.kategori, items: [] };
+        groups.push(group);
+      }
+      group.items.push(svc);
+    });
+
+    $('serviceList').innerHTML = groups.map(function (group) {
+      var meta = categoryMeta(group.kategori);
+      var cards = group.items.map(function (svc) {
+        var normal = Number(svc.harga_normal || 0);
+        var harga = Number(svc.harga || 0);
+        var promo = normal > harga && harga > 0;
+        var hemat = promo ? Math.round((normal - harga) / normal * 100) : 0;
+
+        return (
+          '<button type="button" data-id="' + escapeHtml(svc.id) + '" onclick="selectService(\'' + escapeHtml(svc.id) + '\')" class="service-card group relative flex w-full cursor-pointer flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white text-left transition hover:-translate-y-1 hover:border-sky-300 hover:shadow-lg hover:shadow-sky-100/60">' +
+            '<div class="h-1 w-full bg-gradient-to-r ' + meta.bar + '"></div>' +
+            '<span class="service-check absolute right-3 top-3.5 hidden h-6 w-6 items-center justify-center rounded-full bg-sky-600 text-[11px] font-bold text-white shadow-sm" aria-hidden="true">✓</span>' +
+            '<div class="flex flex-1 flex-col p-4">' +
+              '<div class="mb-2.5 flex items-start justify-between gap-2">' +
+                '<div class="flex h-9 w-9 items-center justify-center rounded-xl ' + meta.iconBg + ' font-mono text-[10px] font-bold">' + meta.icon + '</div>' +
+                (promo
+                  ? '<span class="rounded-full bg-rose-50 px-2 py-0.5 text-[10px] font-bold text-rose-600 ring-1 ring-rose-100">HEMAT ' + hemat + '%</span>'
+                  : '') +
+              '</div>' +
+              '<div class="mb-1 text-sm font-bold leading-snug text-slate-900">' + escapeHtml(svc.nama) + '</div>' +
+              '<p class="mb-3 line-clamp-2 text-xs leading-relaxed text-slate-500">' + escapeHtml(svc.keterangan) + '</p>' +
+              '<div class="mt-auto flex items-end justify-between border-t border-dashed border-slate-200 pt-2.5">' +
+                '<div>' +
+                  (promo ? '<div class="text-[10px] text-slate-500 line-through">' + formatRupiah(normal) + '</div>' : '') +
+                  '<div class="text-base font-bold text-slate-900">' + formatRupiah(harga) + '</div>' +
+                '</div>' +
+                '<div class="flex items-center gap-1 rounded-full bg-slate-50 px-2 py-1 text-[10px] font-semibold text-slate-500">' + escapeHtml(svc.durasi_menit) + ' mnt</div>' +
+              '</div>' +
+            '</div>' +
+          '</button>'
+        );
+      }).join('');
+
+      return (
+        '<section>' +
+          '<div class="mb-2.5 flex items-center gap-2.5">' +
+            '<div class="flex h-8 w-8 items-center justify-center rounded-lg ' + meta.iconBg + ' font-mono text-[10px] font-bold">' + meta.icon + '</div>' +
+            '<h3 class="text-sm font-bold text-slate-900">' + escapeHtml(group.kategori) + '</h3>' +
+            '<span class="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-500">' + group.items.length + ' paket</span>' +
+            '<div class="h-px flex-1 bg-gradient-to-r from-slate-200 to-transparent"></div>' +
+          '</div>' +
+          '<div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">' + cards + '</div>' +
+        '</section>'
+      );
+    }).join('');
+    syncCardHighlight();
+  }
+
+  window.setServiceFilter = function (kategori) {
+    state.serviceFilter = kategori;
+    renderServiceFilters();
+    renderServiceCards();
+  };
+
+  window.syncCardHighlight = function () {
+    var selectedId = $('serviceId').value;
+    document.querySelectorAll('.service-card').forEach(function (card) {
+      var active = card.getAttribute('data-id') === selectedId;
+      card.classList.toggle('border-slate-200', !active);
+      card.classList.toggle('border-sky-500', active);
+      card.classList.toggle('bg-sky-50/40', active);
+      card.classList.toggle('ring-2', active);
+      card.classList.toggle('ring-sky-500', active);
+      card.classList.toggle('shadow-md', active);
+      var check = card.querySelector('.service-check');
+      if (check) check.classList.toggle('hidden', !active);
+      if (check) check.classList.toggle('flex', active);
+    });
+  };
+
+  window.selectService = function (serviceId) {
+    $('serviceId').value = serviceId;
+    syncCardHighlight();
+    scrollToBooking();
+  };
+
+  window.toggleAddressField = function () {
+    var isHomecare = $('serviceMode').value === 'Homecare';
+    $('addressGroup').classList.toggle('hidden', !isHomecare);
+    $('address').required = isHomecare;
+  };
+
+  window.loadAvailableSlots = function () {
+    var dateStr = $('bookingDate').value;
+    $('selectedSlot').value = '';
+    var statusEl = $('slotStatusText');
+
+    if (!dateStr) {
+      renderSlots([]);
+      return;
+    }
+
+    statusEl.textContent = '(mengecek...)';
+    rpc('public.slots', { tanggal: dateStr }).then(function (data) {
+      statusEl.textContent = '';
+      renderSlots(data.bookedSlots || []);
+    }).catch(function (err) {
+      statusEl.textContent = '';
+      renderSlots([]);
+      showToast('Gagal cek slot: ' + err.message, true);
+    });
+  };
+
+  function renderSlots(bookedSlots) {
+    var container = $('slotContainer');
+    container.innerHTML = state.timeSlots.map(function (slot) {
+      var isBooked = bookedSlots.indexOf(slot) !== -1;
+      return (
+        '<button type="button" ' +
+          (isBooked
+            ? 'disabled class="cursor-not-allowed rounded-lg border border-slate-200 bg-slate-100 py-1.5 text-xs font-semibold text-slate-500 line-through"'
+            : 'onclick="pickSlot(this, \'' + escapeHtml(slot) + '\')" class="slot-btn rounded-lg border border-slate-300 bg-white py-1.5 text-xs font-semibold text-slate-700 hover:border-sky-500 hover:text-sky-600"') + '>' +
+          escapeHtml(slot) +
+        '</button>'
+      );
+    }).join('');
+  }
+
+  window.pickSlot = function (btn, slot) {
+    document.querySelectorAll('.slot-btn').forEach(function (el) {
+      el.className = 'slot-btn rounded-lg border border-slate-300 bg-white py-1.5 text-xs font-semibold text-slate-700 hover:border-sky-500 hover:text-sky-600';
+    });
+    btn.className = 'slot-btn rounded-lg border border-sky-600 bg-sky-600 py-1.5 text-xs font-semibold text-white';
+    $('selectedSlot').value = slot;
+  };
+
+  function showBookingAlert(msg, isError) {
+    var box = $('bookingAlert');
+    box.textContent = msg;
+    box.className = 'mb-4 rounded-xl p-3 text-xs font-medium ' + (isError ? 'bg-rose-50 text-rose-700 border border-rose-200' : 'bg-emerald-50 text-emerald-700');
+    box.classList.remove('hidden');
+  }
+
+  window.handleBookingSubmit = function (e) {
+    e.preventDefault();
+    $('bookingAlert').classList.add('hidden');
+    var slot = $('selectedSlot').value;
+    if (!slot) {
+      showBookingAlert('Silakan pilih salah satu slot jam yang tersedia terlebih dahulu.', true);
+      return;
+    }
+
+    var serviceId = $('serviceId').value;
+    var svc = state.services.filter(function (s) { return s.id === serviceId; })[0];
+    var dateStr = $('bookingDate').value;
+    var mode = $('serviceMode').value;
+    var parentName = $('parentName').value.trim();
+    var phone = $('phone').value.trim();
+    var babyName = $('babyName').value.trim();
+    var tglLahir = $('babyTglLahir').value;
+    var gender = $('babyGender').value;
+    var address = $('address').value.trim();
+    var notes = $('notes').value.trim();
+
+    var homecareNote = mode === 'Homecare' ? ('Homecare, ' + address + (notes ? ' • ' + notes : '')) : notes;
+
+    var btn = $('btnSubmitBooking');
+    btn.disabled = true;
+    btn.textContent = 'Menyimpan ke Google Sheets...';
+
+    rpc('public.book', {
+      tanggal: dateStr,
+      jam: slot,
+      layanan_id: serviceId,
+      nama_bayi: babyName,
+      nama_ortu: parentName,
+      no_hp: phone,
+      tgl_lahir: tglLahir,
+      jenis_kelamin: gender,
+      alamat: mode === 'Homecare' ? address : '-',
+      keluhan: homecareNote,
+      catatan: '',
+    }).then(function (data) {
+      btn.disabled = false;
+      btn.textContent = 'Kirim Booking Sekarang';
+
+      var kunjungan = data.kunjungan || {};
+      var pasien = data.pasien || {};
+      var waMsg = 'Halo ' + state.businessName + ', saya konfirmasi booking:\n' +
+        '• ID Booking: ' + (kunjungan.id || '-') + '\n' +
+        '• No. RM: ' + (pasien.id || '-') + '\n' +
+        '• Layanan: ' + (svc ? svc.nama : serviceId) + ' (' + mode + ')\n' +
+        '• Jadwal: ' + dateStr + ' jam ' + slot + '\n' +
+        '• Bayi: ' + babyName + ' - Bunda ' + parentName;
+
+      $('bookingForm').classList.add('hidden');
+      $('bookingSuccessDetail').innerHTML =
+        '<strong>ID Booking:</strong> ' + escapeHtml(kunjungan.id || '-') + ' • <strong>No. RM:</strong> ' + escapeHtml(pasien.id || '-') + '<br>' +
+        '<strong>Layanan:</strong> ' + escapeHtml(svc ? svc.nama : serviceId) + ' (' + formatRupiah(svc ? svc.harga : 0) + ')<br>' +
+        '<strong>Jadwal:</strong> ' + escapeHtml(dateStr) + ' jam ' + escapeHtml(slot);
+      $('btnConfirmWa').href = 'https://wa.me/' + (data.adminWa || state.adminWa) + '?text=' + encodeURIComponent(waMsg);
+      $('bookingSuccessBox').classList.remove('hidden');
+      showToast('Booking berhasil disimpan!');
+    }).catch(function (err) {
+      btn.disabled = false;
+      btn.textContent = 'Kirim Booking Sekarang';
+      showBookingAlert(err.message, true);
+      if (err.code === 'CONFLICT') loadAvailableSlots();
+    });
+  };
+
+  window.resetBookingForm = function () {
+    $('bookingForm').reset();
+    $('bookingDate').value = getTodayISO();
+    toggleAddressField();
+    syncCardHighlight();
+    $('bookingSuccessBox').classList.add('hidden');
+    $('bookingForm').classList.remove('hidden');
+    loadAvailableSlots();
+  };
+
+  /* ======================================================================
+   * PANEL ADMIN: LOGIN / LOGOUT
+   * ==================================================================== */
+  window.handleAdminLogin = function (e) {
+    e.preventDefault();
+    var pin = $('adminPinInput').value.trim();
+    var errBox = $('adminLoginAlert');
+    errBox.classList.add('hidden');
+
+    var btn = $('btnAdminLogin');
+    btn.disabled = true;
+    btn.textContent = 'Memeriksa PIN...';
+
+    rpc('auth.login', { pin: pin }).then(function (data) {
+      btn.disabled = false;
+      btn.textContent = 'Masuk Sistem E-RM';
+      storeToken(data.token);
+      state.user = data.user;
+      return rpc('ops.bootstrap');
+    }).then(function (data) {
+      state.snap = data;
+      enterDashboard();
+      showToast('Berhasil masuk sebagai ' + (isAdmin() ? 'ADMIN' : 'PETUGAS'));
+    }).catch(function (err) {
+      btn.disabled = false;
+      btn.textContent = 'Masuk Sistem E-RM';
+      storeToken('');
+      errBox.textContent = err.message;
+      errBox.classList.remove('hidden');
+    });
+  };
+
+  window.logoutAdmin = function () {
+    if (state.token) rpc('auth.logout').catch(function () {});
+    storeToken('');
+    state.user = null;
+    state.snap = null;
+    $('adminPinInput').value = '';
+    $('adminDashboard').classList.add('hidden');
+    $('adminLoginBox').classList.remove('hidden');
+  };
+
+  function enterDashboard() {
+    $('adminLoginBox').classList.add('hidden');
+    $('adminDashboard').classList.remove('hidden');
+    $('roleBadge').textContent = isAdmin() ? 'Admin · Akses Penuh' : 'Petugas / Terapis';
+    $('adminUserLine').textContent = 'Masuk sebagai ' + (state.user ? state.user.nama : '-') +
+      (state.user ? ' (' + state.user.id + ')' : '');
+    document.querySelectorAll('.owner-only').forEach(function (el) {
+      el.classList.toggle('hidden', !isAdmin());
+    });
+    switchErmSubTab('antrean');
+    refreshAllAdminViews();
+  }
+
+  /* ======================================================================
+   * PANEL ADMIN: SUB-TAB
+   * ==================================================================== */
+  window.switchErmSubTab = function (subtab) {
+    document.querySelectorAll('.erm-panel').forEach(function (p) { p.classList.add('hidden'); });
+    var panel = $('subtab-' + subtab);
+    if (panel) panel.classList.remove('hidden');
+
+    document.querySelectorAll('.erm-subtab').forEach(function (btn) {
+      var active = btn.getAttribute('data-subtab') === subtab;
+      var ownerOnly = btn.hasAttribute('data-owner');
+      if (active) {
+        btn.className = 'erm-subtab' + (ownerOnly ? ' owner-only' : '') + ' whitespace-nowrap rounded-xl bg-sky-600 px-3 py-2 text-xs font-semibold text-white shadow-sm shadow-sky-600/30';
+      } else {
+        btn.className = 'erm-subtab' + (ownerOnly ? ' owner-only' : '') +
+          (ownerOnly && !isAdmin() ? ' hidden' : '') +
+          ' whitespace-nowrap rounded-xl px-3 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100';
+      }
+    });
+
+    if (subtab === 'pasien') renderPatientDirectory();
+    if (subtab === 'inventaris') renderInventoryTable();
+    if (subtab === 'tarif') renderTarifTable();
+    if (subtab === 'laporan') renderReportSummary();
+    if (subtab === 'staf') renderStaffTable();
+  };
+
+  function refreshAllAdminViews() {
+    loadAdminBookings();
+    renderPatientDirectory();
+    renderInventoryTable();
+    renderTarifTable();
+    renderReportSummary();
+    if (isAdmin()) renderStaffTable();
+  }
+
+  function refreshFromServer() {
+    return rpc('ops.bootstrap').then(function (data) {
+      state.snap = data;
+      refreshAllAdminViews();
+      bootPublic(); // katalog bisa berubah dari tarif
+    }).catch(function (err) {
+      showToast('Gagal memuat data: ' + err.message, true);
+    });
+  }
+
+  window.clearAdminFilter = function () {
+    $('filterDate').value = '';
+    $('filterStatus').value = 'Semua';
+    loadAdminBookings();
+  };
+
+  /* ======================================================================
+   * PANEL ADMIN: ANTREAN
+   * ==================================================================== */
+  window.loadAdminBookings = function () {
+    if (!state.snap) return;
+    var fDate = $('filterDate').value;
+    var fStatus = $('filterStatus').value;
+
+    var filtered = state.snap.kunjungan.filter(function (k) {
+      var matchD = !fDate || k.tanggal === fDate;
+      var matchS = !fStatus || fStatus === 'Semua' || k.status === fStatus;
+      return matchD && matchS;
+    });
+
+    var pending = 0, completed = 0, revenue = 0;
+    filtered.forEach(function (k) {
+      if (k.status === 'Baru' || k.status === 'Terkonfirmasi' || k.status === 'Screening TTV') pending++;
+      if (k.status === 'Selesai') completed++;
+      if (k.status_bayar === 'Lunas') revenue += Number(k.total || 0);
+    });
+
+    $('kpiTotal').textContent = filtered.length;
+    $('kpiPending').textContent = pending;
+    $('kpiCompleted').textContent = completed;
+    $('kpiRevenue').textContent = formatRupiah(revenue);
+    if ($('antreanCount')) $('antreanCount').textContent = filtered.length + ' baris';
+
+    var tbody = $('adminTableBody');
+    if (filtered.length === 0) {
+      tbody.innerHTML = '<tr><td colspan="6" class="px-5 py-10 text-center text-slate-500">Tidak ada antrean pada filter ini.</td></tr>';
+      return;
+    }
+
+    var statusBadgeMap = {
+      'Baru': 'bg-sky-50 text-sky-700 ring-sky-200',
+      'Terkonfirmasi': 'bg-amber-50 text-amber-700 ring-amber-200',
+      'Screening TTV': 'bg-purple-50 text-purple-700 ring-purple-200',
+      'Selesai': 'bg-emerald-50 text-emerald-700 ring-emerald-200',
+      'Batal': 'bg-rose-50 text-rose-700 ring-rose-200'
+    };
+
+    tbody.innerHTML = filtered.map(function (k) {
+      var p = patientById(k.pasien_id) || {};
+      var svc = layananById(k.layanan_id) || {};
+      var initial = String(p.nama_bayi || '?').charAt(0).toUpperCase();
+      var ttvSummary = k.suhu
+        ? '<span class="rounded-md bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">Suhu ' + escapeHtml(k.suhu) + '°C</span> ' +
+          '<span class="rounded-md bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">BB ' + escapeHtml(k.bb || '-') + ' kg</span>'
+        : '<span class="text-[11px] text-slate-500">Belum screening</span>';
+      var soapSummary = k.assessment ? '<div class="mt-1 line-clamp-2 text-[11px] text-slate-500">A: ' + escapeHtml(k.assessment) + '</div>' : '';
+      var waReminder = 'Halo Bunda ' + (p.nama_ortu || '') + ', mengingatkan jadwal ' + (svc.nama || '') + ' untuk ' + (p.nama_bayi || '') + ' pada ' + k.tanggal + ' jam ' + k.jam + '.';
+
+      return (
+        '<tr class="align-top transition hover:bg-slate-50/70">' +
+          '<td class="whitespace-nowrap px-5 py-3.5">' +
+            '<div class="font-bold text-slate-900">' + escapeHtml(k.jam) + '</div>' +
+            '<div class="text-[11px] text-slate-500">' + escapeHtml(k.tanggal) + '</div>' +
+            '<div class="mt-0.5 font-mono text-[10px] text-slate-500">' + escapeHtml(p.id || '-') + '</div>' +
+          '</td>' +
+          '<td class="px-3 py-3.5">' +
+            '<div class="flex items-center gap-2.5">' +
+              '<div class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-sky-400 to-cyan-400 text-[11px] font-bold text-white">' + escapeHtml(initial) + '</div>' +
+              '<div class="min-w-0">' +
+                '<div class="truncate font-bold text-slate-900">' + escapeHtml(p.nama_bayi || '-') + '</div>' +
+                '<div class="truncate text-[11px] text-slate-500">' + escapeHtml(p.nama_ortu || '-') + ' · ' + escapeHtml(p.no_hp || '') + '</div>' +
+              '</div>' +
+            '</div>' +
+          '</td>' +
+          '<td class="px-3 py-3.5">' +
+            '<div class="max-w-[170px] truncate font-semibold text-slate-800">' + escapeHtml(svc.nama || '-') + '</div>' +
+            '<div class="text-[11px] font-semibold text-sky-700">' + formatRupiah(k.total) + '</div>' +
+          '</td>' +
+          '<td class="whitespace-nowrap px-3 py-3.5">' +
+            '<span class="inline-block rounded-full px-2.5 py-0.5 text-[10px] font-semibold ring-1 ring-inset ' + (statusBadgeMap[k.status] || 'bg-slate-100 text-slate-600 ring-slate-200') + '">' + escapeHtml(k.status) + '</span>' +
+            '<div class="mt-1.5 text-[10px] font-semibold ' + (k.status_bayar === 'Lunas' ? 'text-emerald-600' : 'text-amber-600') + '">' +
+              (k.status_bayar === 'Lunas' ? 'Lunas · ' + escapeHtml(k.metode_bayar) : '• Belum bayar') +
+            '</div>' +
+          '</td>' +
+          '<td class="max-w-[200px] px-3 py-3.5">' + ttvSummary + soapSummary + '</td>' +
+          '<td class="whitespace-nowrap px-3 py-3.5 pr-5">' +
+            '<div class="flex flex-wrap gap-1.5">' +
+              '<button onclick="openErmModal(\'' + escapeHtml(k.id) + '\')" class="rounded-lg bg-sky-600 px-2.5 py-1.5 text-[11px] font-semibold text-white shadow-sm transition hover:bg-sky-700">TTV &amp; SOAP</button>' +
+              (isAdmin() && k.status !== 'Batal'
+                ? '<button onclick="openCashierModal(\'' + escapeHtml(k.id) + '\')" class="rounded-lg bg-emerald-50 px-2.5 py-1.5 text-[11px] font-semibold text-emerald-700 ring-1 ring-inset ring-emerald-200 transition hover:bg-emerald-100">Kasir</button>'
+                : '') +
+              '<a href="https://wa.me/' + escapeHtml(normalizePhone(p.no_hp)) + '?text=' + encodeURIComponent(waReminder) + '" target="_blank" rel="noopener" class="rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-[11px] font-semibold text-slate-600 transition hover:bg-slate-50">WA</a>' +
+            '</div>' +
+          '</td>' +
+        '</tr>'
+      );
+    }).join('');
+  };
+
+  /* ======================================================================
+   * PANEL ADMIN: TTV & SOAP
+   * ==================================================================== */
+  window.openErmModal = function (bookingId) {
+    var k = visitById(bookingId);
+    if (!k) return;
+    state.activeVisit = k;
+    var p = patientById(k.pasien_id) || {};
+    var svc = layananById(k.layanan_id) || {};
+
+    $('ermBookingId').value = k.id;
+    $('ermModalSub').textContent = (p.id || '') + ' • ' + (p.nama_bayi || '') + ' · ' + (svc.nama || '');
+    $('ttvTemp').value = k.suhu || '';
+    $('ttvWeight').value = k.bb || '';
+    $('ttvHeight').value = k.tb || '';
+    $('ttvHead').value = k.lk || '';
+
+    $('soapS').value = k.subjektif || k.keluhan || '';
+    $('soapO').value = k.objektif || '';
+    $('soapA').value = k.assessment || '';
+    $('soapP').value = k.plan || '';
+    $('ermStatus').value = k.status === 'Baru' ? 'Screening TTV' : k.status;
+    $('ermTherapistName').value = k.terapis || (state.user ? state.user.nama : '');
+
+    openModal('ermModal');
+  };
+
+  window.saveErmExamination = function (e) {
+    e.preventDefault();
+    var id = $('ermBookingId').value;
+    var k = visitById(id);
+    if (!k) return;
+
+    var payload = {
+      id: id,
+      terapis: $('ermTherapistName').value.trim(),
+      status: $('ermStatus').value,
+      keluhan: k.keluhan || '',
+      subjektif: $('soapS').value.trim(),
+      bb: $('ttvWeight').value.trim(),
+      tb: $('ttvHeight').value.trim(),
+      lk: $('ttvHead').value.trim(),
+      suhu: $('ttvTemp').value.trim(),
+      objektif: $('soapO').value.trim(),
+      assessment: $('soapA').value.trim(),
+      plan: $('soapP').value.trim(),
+      catatan_treatment: k.catatan_treatment || '',
+    };
+
+    rpc('kunjungan.save', { data: payload }).then(function () {
+      closeModal('ermModal');
+      showToast('Rekam medis TTV & SOAP berhasil disimpan.');
+      return refreshFromServer();
+    }).catch(function (err) {
+      showToast('Gagal simpan: ' + err.message, true);
+    });
+  };
+
+  /* ======================================================================
+   * PANEL ADMIN: KASIR
+   * ==================================================================== */
+  window.openCashierModal = function (bookingId) {
+    var k = visitById(bookingId);
+    if (!k) return;
+    state.activeVisit = k;
+    var p = patientById(k.pasien_id) || {};
+    var svc = layananById(k.layanan_id) || {};
+
+    $('cashierBookingId').value = k.id;
+    $('cashierSub').textContent = k.id + ' • ' + (p.nama_bayi || '') + ' (' + (svc.nama || '') + ')';
+    $('cashierBasePrice').textContent = formatRupiah(k.harga);
+    $('cashierAddon').value = 0;
+    $('cashierDiscount').value = k.diskon || 0;
+    if (k.metode_bayar && k.metode_bayar !== '-') $('cashierMethod').value = k.metode_bayar;
+    recalcCashierTotal();
+    openModal('cashierModal');
+  };
+
+  window.recalcCashierTotal = function () {
+    if (!state.activeVisit) return;
+    var base = Number(state.activeVisit.harga || 0);
+    var addon = Number($('cashierAddon').value || 0);
+    var disc = Number($('cashierDiscount').value || 0);
+    $('cashierGrandTotal').textContent = formatRupiah(Math.max(0, base + addon - disc));
+  };
+
+  window.confirmPayment = function () {
+    var id = $('cashierBookingId').value;
+    var k = visitById(id);
+    if (!k) return;
+
+    var addon = Number($('cashierAddon').value || 0);
+    var disc = Number($('cashierDiscount').value || 0);
+    var harga = Number(k.harga || 0) + addon;
+
+    rpc('kunjungan.pay', {
+      data: {
+        id: id,
+        harga: harga,
+        diskon: disc,
+        metode_bayar: $('cashierMethod').value,
+      },
+    }).then(function () {
+      closeModal('cashierModal');
+      showToast('Pembayaran ditandai LUNAS.');
+      return refreshFromServer();
+    }).catch(function (err) {
+      showToast('Gagal bayar: ' + err.message, true);
+    });
+  };
+
+  /* ======================================================================
+   * PRINT: RESUME & NOTA
+   * ==================================================================== */
+  window.printResumeDocument = function () {
+    if (!state.activeVisit) return;
+    var k = state.activeVisit;
+    var p = patientById(k.pasien_id) || {};
+    var svc = layananById(k.layanan_id) || {};
+    var w = window.open('', '_blank', 'width=720,height=840');
+    if (!w) {
+      showToast('Pop-up diblokir browser. Izinkan pop-up untuk mencetak dokumen.', true);
+      return;
+    }
+    w.document.write(
+      '<html><head><title>Resume E-RM ' + escapeHtml(p.id) + '</title>' +
+      '<style>body{font-family:sans-serif;padding:28px;color:#0f172a;line-height:1.5}h2{margin:0 0 4px;color:#0369a1}table{width:100%;border-collapse:collapse;margin:12px 0}td,th{border:1px solid #cbd5e1;padding:8px;text-align:left;font-size:13px}.box{border:1px solid #cbd5e1;padding:10px;border-radius:8px;margin-bottom:10px;font-size:13px}</style>' +
+      '</head><body>' +
+      '<h2>' + escapeHtml(state.businessName) + ' · Resume E-RM</h2>' +
+      '<div style="font-size:12px;color:#475569;margin-bottom:14px;">No. Rekam Medis: <strong>' + escapeHtml(p.id || '-') + '</strong> | Tanggal: ' + escapeHtml(k.tanggal) + ' (' + escapeHtml(k.jam) + ')</div>' +
+      '<table><tr><th>Nama Bayi</th><td>' + escapeHtml(p.nama_bayi || '-') + '</td><th>Orang Tua</th><td>' + escapeHtml(p.nama_ortu || '-') + ' (' + escapeHtml(p.no_hp || '') + ')</td></tr>' +
+      '<tr><th>Layanan</th><td>' + escapeHtml(svc.nama || '-') + '</td><th>Pemeriksa</th><td>' + escapeHtml($('ermTherapistName').value || '-') + '</td></tr></table>' +
+      '<h4>1. Screening Tanda Vital &amp; Pertumbuhan</h4>' +
+      '<table><tr><th>Suhu</th><th>Berat Badan</th><th>Panjang Badan</th><th>Lingkar Kepala</th></tr>' +
+      '<tr><td>' + escapeHtml($('ttvTemp').value || '-') + ' °C</td><td>' + escapeHtml($('ttvWeight').value || '-') + ' kg</td><td>' + escapeHtml($('ttvHeight').value || '-') + ' cm</td><td>' + escapeHtml($('ttvHead').value || '-') + ' cm</td></tr></table>' +
+      '<h4>2. Catatan Asesmen (SOAP)</h4>' +
+      '<div class="box"><strong>S (Subjective):</strong> ' + escapeHtml($('soapS').value || '-') + '</div>' +
+      '<div class="box"><strong>O (Objective):</strong> ' + escapeHtml($('soapO').value || '-') + '</div>' +
+      '<div class="box"><strong>A (Assessment):</strong> ' + escapeHtml($('soapA').value || '-') + '</div>' +
+      '<div class="box"><strong>P (Plan / Edukasi):</strong> ' + escapeHtml($('soapP').value || '-') + '</div>' +
+      '<div style="margin-top:32px;display:flex;justify-content:space-between;font-size:12px;text-align:center;">' +
+      '<div>Orang Tua / Wali,<br><br><br>( ' + escapeHtml(p.nama_ortu || '-') + ' )</div>' +
+      '<div>Terapis / Bidan,<br><br><br>( ' + escapeHtml($('ermTherapistName').value || 'Terapis') + ' )</div></div>' +
+      '</body></html>'
+    );
+    w.document.close();
+    setTimeout(function () { w.focus(); w.print(); }, 250);
+  };
+
+  window.printReceiptDocument = function () {
+    if (!state.activeVisit) return;
+    var k = state.activeVisit;
+    var p = patientById(k.pasien_id) || {};
+    var svc = layananById(k.layanan_id) || {};
+    var addon = Number($('cashierAddon').value || 0);
+    var disc = Number($('cashierDiscount').value || 0);
+    var total = Math.max(0, Number(k.harga || 0) + addon - disc);
+    var w = window.open('', '_blank', 'width=420,height=640');
+    if (!w) {
+      showToast('Pop-up diblokir browser.', true);
+      return;
+    }
+    w.document.write(
+      '<html><head><title>Nota ' + escapeHtml(k.id) + '</title>' +
+      '<style>body{font-family:monospace;padding:20px;font-size:13px;max-width:340px;margin:auto}hr{border:none;border-top:1px dashed #64748b;margin:10px 0}.row{display:flex;justify-content:space-between;margin:4px 0}</style>' +
+      '</head><body>' +
+      '<div style="text-align:center;"><strong>' + escapeHtml(state.businessName) + '</strong><br>Nota Layanan Baby Spa</div><hr>' +
+      '<div>No: ' + escapeHtml(k.id) + '</div><div>Tgl: ' + escapeHtml(k.tanggal) + ' ' + escapeHtml(k.jam) + '</div>' +
+      '<div>Pasien: ' + escapeHtml(p.nama_bayi || '-') + ' (' + escapeHtml(p.nama_ortu || '-') + ')</div><hr>' +
+      '<div class="row"><span>' + escapeHtml(svc.nama || '-') + '</span><span>' + formatRupiah(k.harga) + '</span></div>' +
+      '<div class="row"><span>Add-on / Ongkir</span><span>' + formatRupiah(addon) + '</span></div>' +
+      '<div class="row"><span>Diskon / Loyalty</span><span>-' + formatRupiah(disc) + '</span></div><hr>' +
+      '<div class="row" style="font-weight:bold;font-size:15px;"><span>TOTAL</span><span>' + formatRupiah(total) + '</span></div>' +
+      '<div class="row"><span>Metode</span><span>' + escapeHtml($('cashierMethod').value) + '</span></div><hr>' +
+      '<div style="text-align:center;font-size:11px;">Terima kasih atas kunjungan Bunda &amp; Si Kecil!</div>' +
+      '</body></html>'
+    );
+    w.document.close();
+    setTimeout(function () { w.focus(); w.print(); }, 250);
+  };
+
+  /* ======================================================================
+   * PANEL ADMIN: PASIEN
+   * ==================================================================== */
+  window.renderPatientDirectory = function () {
+    if (!state.snap) return;
+    var q = ($('patientSearchInput').value || '').toLowerCase().trim();
+
+    var list = state.snap.pasien.filter(function (p) {
+      return !q ||
+        String(p.nama_bayi || '').toLowerCase().indexOf(q) !== -1 ||
+        String(p.nama_ortu || '').toLowerCase().indexOf(q) !== -1 ||
+        String(p.id || '').toLowerCase().indexOf(q) !== -1 ||
+        String(p.no_hp || '').indexOf(q) !== -1;
+    });
+
+    if ($('patientCount')) $('patientCount').textContent = list.length + ' pasien';
+
+    var container = $('patientDirectoryContainer');
+    if (list.length === 0) {
+      container.innerHTML = '<div class="py-10 text-center text-xs text-slate-500 md:col-span-2">Belum ada data pasien yang cocok.</div>';
+      return;
+    }
+
+    container.innerHTML = list.map(function (p) {
+      var visits = state.snap.kunjungan.filter(function (k) { return k.pasien_id === p.id; });
+      var completed = visits.filter(function (k) { return k.status === 'Selesai'; }).length;
+      var progress = completed % state.loyaltyTarget;
+      var freeReward = Math.floor(completed / state.loyaltyTarget);
+      var latest = visits[0] || {};
+      var pct = Math.min(100, Math.round((progress / state.loyaltyTarget) * 100));
+      var initial = String(p.nama_bayi || '?').charAt(0).toUpperCase();
+      var growthText = (latest.bb || latest.tb)
+        ? 'BB ' + (latest.bb || '-') + ' kg · PB ' + (latest.tb || '-') + ' cm'
+        : 'Belum ada data antropometri';
+      var ageText = p.tgl_lahir ? formatAge(p.tgl_lahir) : '-';
+
+      return (
+        '<div class="rounded-xl border border-slate-200 bg-white p-4 text-xs transition hover:border-sky-300 hover:shadow-sm">' +
+          '<div class="flex items-start gap-3">' +
+            '<div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-sky-400 to-cyan-400 text-sm font-bold text-white">' + escapeHtml(initial) + '</div>' +
+            '<div class="min-w-0 flex-1">' +
+              '<div class="flex items-start justify-between gap-2">' +
+                '<div class="min-w-0">' +
+                  '<div class="truncate text-sm font-bold text-slate-900">' + escapeHtml(p.nama_bayi) + '</div>' +
+                  '<div class="truncate text-[11px] text-slate-500">Bunda ' + escapeHtml(p.nama_ortu) + ' · ' + escapeHtml(p.no_hp || '-') + '</div>' +
+                '</div>' +
+                '<button onclick="openPatientModal(\'' + escapeHtml(p.id) + '\')" class="shrink-0 rounded-lg border border-slate-300 bg-white px-2.5 py-1 font-semibold text-slate-600 transition hover:bg-slate-50">Ubah</button>' +
+              '</div>' +
+              '<div class="mt-2 flex flex-wrap items-center gap-1.5">' +
+                '<span class="rounded-md bg-sky-50 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-sky-700 ring-1 ring-inset ring-sky-100">' + escapeHtml(p.id) + '</span>' +
+                '<span class="rounded-md bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">' + escapeHtml(ageText) + '</span>' +
+                '<span class="rounded-md bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">' + visits.length + ' sesi</span>' +
+              '</div>' +
+              '<div class="mt-2.5 flex items-center gap-2">' +
+                '<div class="h-1.5 flex-1 overflow-hidden rounded-full bg-slate-100"><div class="h-full rounded-full bg-emerald-500" style="width:' + pct + '%"></div></div>' +
+                '<span class="whitespace-nowrap text-[10px] font-semibold text-emerald-700">' + progress + '/' + state.loyaltyTarget + (freeReward > 0 ? ' · ' + freeReward + 'x gratis' : '') + '</span>' +
+              '</div>' +
+              '<div class="mt-2 text-[11px] text-slate-500">' + escapeHtml(growthText) + '</div>' +
+            '</div>' +
+          '</div>' +
+        '</div>'
+      );
+    }).join('');
+  };
+
+  window.openPatientModal = function (id) {
+    var p = id ? patientById(id) : null;
+    $('quickModalTitle').textContent = p ? 'Ubah Data Pasien' : 'Tambah Pasien Baru';
+    $('quickModalBody').innerHTML =
+      '<form onsubmit="submitPatientForm(event)" data-id="' + (p ? escapeHtml(p.id) : '') + '" class="space-y-3">' +
+        '<div class="grid grid-cols-2 gap-2"><div><label class="mb-1 block font-semibold">Nama Bayi *</label><input type="text" data-f="nama_bayi" value="' + (p ? escapeHtml(p.nama_bayi) : '') + '" required class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5" /></div>' +
+        '<div><label class="mb-1 block font-semibold">Tgl Lahir</label><input type="date" data-f="tgl_lahir" value="' + (p ? escapeHtml(p.tgl_lahir) : '') + '" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5" /></div></div>' +
+        '<div class="grid grid-cols-2 gap-2"><div><label class="mb-1 block font-semibold">Nama Ortu *</label><input type="text" data-f="nama_ortu" value="' + (p ? escapeHtml(p.nama_ortu) : '') + '" required class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5" /></div>' +
+        '<div><label class="mb-1 block font-semibold">No. WhatsApp</label><input type="tel" data-f="no_hp" value="' + (p ? escapeHtml(p.no_hp) : '') + '" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5" /></div></div>' +
+        '<div class="grid grid-cols-2 gap-2"><div><label class="mb-1 block font-semibold">Jenis Kelamin</label><select data-f="jenis_kelamin" class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5"><option value="-"' + (p && p.jenis_kelamin === '-' ? ' selected' : '') + '>-</option><option value="L"' + (p && p.jenis_kelamin === 'L' ? ' selected' : '') + '>Laki-laki</option><option value="P"' + (p && p.jenis_kelamin === 'P' ? ' selected' : '') + '>Perempuan</option></select></div>' +
+        '<div><label class="mb-1 block font-semibold">Hubungan</label><select data-f="hubungan" class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5"><option value="Ibu"' + (p && p.hubungan === 'Ibu' ? ' selected' : '') + '>Ibu</option><option value="Ayah"' + (p && p.hubungan === 'Ayah' ? ' selected' : '') + '>Ayah</option><option value="Wali"' + (p && p.hubungan === 'Wali' ? ' selected' : '') + '>Wali</option></select></div></div>' +
+        '<div><label class="mb-1 block font-semibold">Alamat</label><input type="text" data-f="alamat" value="' + (p ? escapeHtml(p.alamat) : '') + '" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5" /></div>' +
+        '<div><label class="mb-1 block font-semibold">Alergi</label><input type="text" data-f="alergi" value="' + (p ? escapeHtml(p.alergi) : '') + '" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5" /></div>' +
+        '<div><label class="mb-1 block font-semibold">Catatan</label><textarea data-f="catatan" rows="2" class="w-full rounded-lg border border-slate-300 p-2">' + (p ? escapeHtml(p.catatan) : '') + '</textarea></div>' +
+        '<div class="flex justify-end gap-2 pt-2"><button type="button" onclick="closeModal(\'quickModal\')" class="rounded-lg border border-slate-300 px-3 py-1.5 font-semibold">Batal</button>' +
+        '<button type="submit" class="rounded-lg bg-sky-600 px-3.5 py-1.5 font-semibold text-white">Simpan Pasien</button></div>' +
+      '</form>';
+    openModal('quickModal');
+  };
+
+  window.submitPatientForm = function (e) {
+    e.preventDefault();
+    var form = e.target;
+    var data = { id: form.getAttribute('data-id') || undefined };
+    form.querySelectorAll('[data-f]').forEach(function (field) {
+      data[field.getAttribute('data-f')] = field.value.trim();
+    });
+    rpc('pasien.save', { data: data }).then(function () {
+      closeModal('quickModal');
+      showToast(data.id ? 'Data pasien diperbarui.' : 'Pasien baru disimpan.');
+      return refreshFromServer();
+    }).catch(function (err) {
+      showToast('Gagal simpan pasien: ' + err.message, true);
+    });
+  };
+
+  /* ======================================================================
+   * PANEL ADMIN: INVENTARIS
+   * ==================================================================== */
+  window.renderInventoryTable = function () {
+    if (!state.snap) return;
+    var tbody = $('inventoryTableBody');
+    var stok = state.snap.stok || [];
+
+    if (stok.length === 0) {
+      tbody.innerHTML = '<tr><td colspan="6" class="px-5 py-10 text-center text-slate-500">Belum ada item stok.</td></tr>';
+    } else {
+      tbody.innerHTML = stok.map(function (item) {
+        var low = Number(item.jumlah) <= Number(item.minimum);
+        return (
+          '<tr class="transition hover:bg-slate-50/70">' +
+            '<td class="px-5 py-3 font-mono text-[11px] text-slate-500">' + escapeHtml(item.id) + '</td>' +
+            '<td class="px-3 py-3"><div class="font-semibold text-slate-900">' + escapeHtml(item.nama) + '</div><div class="text-[10px] text-slate-500">' + escapeHtml(item.harga_beli ? formatRupiah(item.harga_beli) + '/unit' : '') + '</div></td>' +
+            '<td class="px-3 py-3"><span class="rounded-md bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">' + escapeHtml(item.kategori) + '</span></td>' +
+            '<td class="px-3 py-3"><span class="font-bold ' + (low ? 'text-rose-600' : 'text-slate-900') + '">' + item.jumlah + '</span> <span class="text-[10px] text-slate-500">' + escapeHtml(item.satuan) + '</span>' + (low ? '<span class="ml-1.5 rounded-full bg-rose-50 px-1.5 py-0.5 text-[9px] font-bold text-rose-600 ring-1 ring-inset ring-rose-200">MENIPIS</span>' : '') + '</td>' +
+            '<td class="px-3 py-3 text-slate-500">' + item.minimum + '</td>' +
+            '<td class="whitespace-nowrap px-3 py-3 pr-5">' +
+              '<div class="flex gap-1.5">' +
+                '<button onclick="openStockItemModal(\'' + escapeHtml(item.id) + '\')" class="rounded-lg border border-slate-300 bg-white px-2 py-1 font-semibold text-slate-600 transition hover:bg-slate-50">Ubah</button>' +
+                '<button onclick="openStockMutationModal(\'' + escapeHtml(item.id) + '\')" class="rounded-lg bg-sky-600 px-2 py-1 font-semibold text-white transition hover:bg-sky-700">Mutasi</button>' +
+              '</div>' +
+            '</td>' +
+          '</tr>'
+        );
+      }).join('');
+    }
+
+    var mutasi = state.snap.mutasi || [];
+    var mbody = $('mutationTableBody');
+    if (mutasi.length === 0) {
+      mbody.innerHTML = '<tr><td colspan="6" class="px-5 py-8 text-center text-slate-500">Belum ada mutasi stok.</td></tr>';
+    } else {
+      mbody.innerHTML = mutasi.map(function (m) {
+        var item = stok.filter(function (s) { return s.id === m.stok_id; })[0] || {};
+        var masuk = String(m.tipe || '').toLowerCase().indexOf('masuk') !== -1;
+        return (
+          '<tr class="transition hover:bg-slate-50/70">' +
+            '<td class="whitespace-nowrap px-5 py-2.5 text-[11px] text-slate-500">' + escapeHtml(m.tanggal) + '</td>' +
+            '<td class="px-3 py-2.5 font-semibold text-slate-800">' + escapeHtml(item.nama || m.stok_id) + '</td>' +
+            '<td class="px-3 py-2.5"><span class="rounded-full px-2 py-0.5 text-[10px] font-semibold ring-1 ring-inset ' + (masuk ? 'bg-emerald-50 text-emerald-700 ring-emerald-200' : 'bg-rose-50 text-rose-700 ring-rose-200') + '">' + (masuk ? '↓ Masuk' : '↑ Keluar') + '</span></td>' +
+            '<td class="px-3 py-2.5 font-bold ' + (masuk ? 'text-emerald-700' : 'text-rose-600') + '">' + (masuk ? '+' : '−') + m.jumlah + ' <span class="text-[10px] font-normal text-slate-500">' + escapeHtml(item.satuan || '') + '</span></td>' +
+            '<td class="max-w-[200px] truncate px-3 py-2.5 text-slate-600">' + escapeHtml(m.keterangan || '-') + '</td>' +
+            '<td class="px-3 py-2.5 pr-5 text-[11px] text-slate-500">' + escapeHtml(m.oleh || '-') + '</td>' +
+          '</tr>'
+        );
+      }).join('');
+    }
+  };
+
+  window.openStockItemModal = function (id) {
+    var item = id ? (state.snap.stok || []).filter(function (s) { return s.id === id; })[0] : null;
+    $('quickModalTitle').textContent = item ? 'Ubah Item Stok' : 'Tambah Item Stok';
+    $('quickModalBody').innerHTML =
+      '<form onsubmit="submitStockItemForm(event)" data-id="' + (item ? escapeHtml(item.id) : '') + '" class="space-y-3">' +
+        '<div><label class="mb-1 block font-semibold">Nama Item *</label><input type="text" data-f="nama" value="' + (item ? escapeHtml(item.nama) : '') + '" required class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5" /></div>' +
+        '<div class="grid grid-cols-2 gap-2"><div><label class="mb-1 block font-semibold">Kategori</label><input type="text" data-f="kategori" value="' + (item ? escapeHtml(item.kategori) : 'Perlengkapan') + '" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5" /></div>' +
+        '<div><label class="mb-1 block font-semibold">Satuan</label><input type="text" data-f="satuan" value="' + (item ? escapeHtml(item.satuan) : 'pcs') + '" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5" /></div></div>' +
+        (item
+          ? ''
+          : '<div><label class="mb-1 block font-semibold">Jumlah Awal</label><input type="number" data-f="jumlah" value="10" min="0" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5" /></div>') +
+        '<div class="grid grid-cols-2 gap-2"><div><label class="mb-1 block font-semibold">Minimum</label><input type="number" data-f="minimum" value="' + (item ? item.minimum : 5) + '" min="0" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5" /></div>' +
+        '<div><label class="mb-1 block font-semibold">Harga Beli</label><input type="number" data-f="harga_beli" value="' + (item ? item.harga_beli : 0) + '" min="0" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5" /></div></div>' +
+        '<div class="flex justify-end gap-2 pt-2"><button type="button" onclick="closeModal(\'quickModal\')" class="rounded-lg border border-slate-300 px-3 py-1.5 font-semibold">Batal</button>' +
+        '<button type="submit" class="rounded-lg bg-sky-600 px-3.5 py-1.5 font-semibold text-white">Simpan Item</button></div>' +
+      '</form>';
+    openModal('quickModal');
+  };
+
+  window.submitStockItemForm = function (e) {
+    e.preventDefault();
+    var form = e.target;
+    var data = { id: form.getAttribute('data-id') || undefined };
+    form.querySelectorAll('[data-f]').forEach(function (field) {
+      var key = field.getAttribute('data-f');
+      data[key] = field.type === 'number' ? Number(field.value || 0) : field.value.trim();
+    });
+    rpc('stok.save', { data: data }).then(function () {
+      closeModal('quickModal');
+      showToast('Item stok tersimpan.');
+      return refreshFromServer();
+    }).catch(function (err) {
+      showToast('Gagal simpan stok: ' + err.message, true);
+    });
+  };
+
+  window.openStockMutationModal = function (stokId) {
+    var item = (state.snap.stok || []).filter(function (s) { return s.id === stokId; })[0];
+    if (!item) return;
+    $('quickModalTitle').textContent = 'Mutasi Stok: ' + item.nama;
+    $('quickModalBody').innerHTML =
+      '<form onsubmit="submitStockMutationForm(event)" data-stok-id="' + escapeHtml(item.id) + '" class="space-y-3">' +
+        '<div class="rounded-lg bg-slate-50 p-2.5 text-slate-600">Sisa stok saat ini: <strong>' + item.jumlah + ' ' + escapeHtml(item.satuan) + '</strong></div>' +
+        '<div class="grid grid-cols-2 gap-2"><div><label class="mb-1 block font-semibold">Tipe</label><select data-f="tipe" class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5"><option value="masuk">Masuk (Restok)</option><option value="keluar">Keluar (Pemakaian)</option></select></div>' +
+        '<div><label class="mb-1 block font-semibold">Jumlah *</label><input type="number" data-f="jumlah" min="1" value="1" required class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5" /></div></div>' +
+        '<div><label class="mb-1 block font-semibold">Keterangan</label><input type="text" data-f="keterangan" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5" /></div>' +
+        (isAdmin()
+          ? '<div><label class="mb-1 block font-semibold">Biaya Belanja (opsional, masuk ke Keuangan)</label><input type="number" data-f="biaya_belanja" min="0" value="0" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5" /></div>'
+          : '') +
+        '<div class="flex justify-end gap-2 pt-2"><button type="button" onclick="closeModal(\'quickModal\')" class="rounded-lg border border-slate-300 px-3 py-1.5 font-semibold">Batal</button>' +
+        '<button type="submit" class="rounded-lg bg-sky-600 px-3.5 py-1.5 font-semibold text-white">Simpan Mutasi</button></div>' +
+      '</form>';
+    openModal('quickModal');
+  };
+
+  window.submitStockMutationForm = function (e) {
+    e.preventDefault();
+    var form = e.target;
+    var data = { stok_id: form.getAttribute('data-stok-id') };
+    form.querySelectorAll('[data-f]').forEach(function (field) {
+      var key = field.getAttribute('data-f');
+      data[key] = field.type === 'number' ? Number(field.value || 0) : field.value.trim();
+    });
+    if (!data.biaya_belanja) delete data.biaya_belanja;
+    rpc('stok.mutate', { data: data }).then(function () {
+      closeModal('quickModal');
+      showToast('Mutasi stok tercatat.');
+      return refreshFromServer();
+    }).catch(function (err) {
+      showToast('Gagal mutasi: ' + err.message, true);
+    });
+  };
+
+  /* ======================================================================
+   * PANEL ADMIN: TARIF
+   * ==================================================================== */
+  window.renderTarifTable = function () {
+    if (!state.snap) return;
+    var tbody = $('tarifTableBody');
+    var total = (state.snap.layanan || []).length;
+    if (!total) {
+      tbody.innerHTML = '<tr><td colspan="7" class="px-5 py-10 text-center text-slate-500">Belum ada layanan.</td></tr>';
+      return;
+    }
+    tbody.innerHTML = (state.snap.layanan || []).map(function (svc) {
+      var cm = categoryMeta(svc.kategori);
+      return (
+        '<tr class="transition hover:bg-slate-50/70">' +
+          '<td class="px-5 py-2.5 font-mono text-[11px] text-slate-500">' + escapeHtml(svc.id) + '</td>' +
+          '<td class="px-3 py-2.5"><div class="max-w-[200px] truncate font-semibold text-slate-900">' + escapeHtml(svc.nama) + '</div></td>' +
+          '<td class="px-3 py-2.5"><span class="rounded-md px-1.5 py-0.5 text-[10px] font-semibold ' + cm.chip + '">' + escapeHtml(svc.kategori) + '</span></td>' +
+          '<td class="whitespace-nowrap px-3 py-2.5 text-slate-600">' + svc.durasi_menit + ' mnt</td>' +
+          '<td class="whitespace-nowrap px-3 py-2.5"><span class="font-bold text-sky-700">' + formatRupiah(svc.harga) + '</span>' + (Number(svc.harga_normal) > Number(svc.harga) ? '<div class="text-[10px] text-slate-500 line-through">' + formatRupiah(svc.harga_normal) + '</div>' : '') + '</td>' +
+          '<td class="px-3 py-2.5"><span class="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold ring-1 ring-inset ' + (svc.aktif ? 'bg-emerald-50 text-emerald-700 ring-emerald-200' : 'bg-slate-100 text-slate-500 ring-slate-200') + '"><span class="h-1.5 w-1.5 rounded-full ' + (svc.aktif ? 'bg-emerald-500' : 'bg-slate-400') + '"></span>' + (svc.aktif ? 'Aktif' : 'Nonaktif') + '</span></td>' +
+          '<td class="whitespace-nowrap px-3 py-2.5 pr-5">' +
+            '<button onclick="openTarifModal(\'' + escapeHtml(svc.id) + '\')" class="mr-1 rounded-lg bg-sky-50 px-2 py-1 font-semibold text-sky-700 transition hover:bg-sky-100">Ubah</button>' +
+            '<button onclick="toggleLayanan(\'' + escapeHtml(svc.id) + '\', ' + (svc.aktif ? 'false' : 'true') + ')" class="rounded-lg px-2 py-1 font-semibold text-slate-500 transition hover:bg-slate-100">' + (svc.aktif ? 'Nonaktifkan' : 'Aktifkan') + '</button>' +
+          '</td>' +
+        '</tr>'
+      );
+    }).join('');
+  };
+
+  window.toggleLayanan = function (id, aktif) {
+    rpc('layanan.toggle', { id: id, aktif: aktif }).then(function () {
+      showToast('Status layanan diperbarui.');
+      return refreshFromServer();
+    }).catch(function (err) {
+      showToast('Gagal ubah layanan: ' + err.message, true);
+    });
+  };
+
+  window.openTarifModal = function (id) {
+    var svc = id ? layananById(id) : null;
+    $('quickModalTitle').textContent = svc ? 'Ubah Layanan' : 'Tambah Layanan Baru';
+    $('quickModalBody').innerHTML =
+      '<form onsubmit="submitTarifForm(event)" data-id="' + (svc ? escapeHtml(svc.id) : '') + '" class="space-y-3">' +
+        '<div><label class="mb-1 block font-semibold">Nama Layanan *</label><input type="text" data-f="nama" value="' + (svc ? escapeHtml(svc.nama) : '') + '" required class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5" /></div>' +
+        '<div><label class="mb-1 block font-semibold">Kategori</label><select data-f="kategori" class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5">' +
+          ['Paket Spa Baby', 'Usia 0–12 Bln', 'Usia 12–24 Bln', 'Usia > 24 Bln', 'Babycare Lainnya', 'Mom Care'].map(function (c) {
+            return '<option value="' + escapeHtml(c) + '"' + (svc && svc.kategori === c ? ' selected' : '') + '>' + escapeHtml(c) + '</option>';
+          }).join('') +
+        '</select></div>' +
+        '<div class="grid grid-cols-2 gap-2"><div><label class="mb-1 block font-semibold">Tarif (Rp) *</label><input type="number" data-f="harga" value="' + (svc ? svc.harga : 50000) + '" min="0" required class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5" /></div>' +
+        '<div><label class="mb-1 block font-semibold">Durasi (menit)</label><input type="number" data-f="durasi_menit" value="' + (svc ? svc.durasi_menit : 30) + '" min="1" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5" /></div></div>' +
+        '<div><label class="mb-1 block font-semibold">Harga Normal (sebelum promo)</label><input type="number" data-f="harga_normal" value="' + (svc ? svc.harga_normal : 0) + '" min="0" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5" /></div>' +
+        '<div><label class="mb-1 block font-semibold">Keterangan</label><textarea data-f="keterangan" rows="2" class="w-full rounded-lg border border-slate-300 p-2">' + (svc ? escapeHtml(svc.keterangan) : '') + '</textarea></div>' +
+        '<div class="flex justify-end gap-2 pt-2"><button type="button" onclick="closeModal(\'quickModal\')" class="rounded-lg border border-slate-300 px-3 py-1.5 font-semibold">Batal</button>' +
+        '<button type="submit" class="rounded-lg bg-sky-600 px-3.5 py-1.5 font-semibold text-white">Simpan Layanan</button></div>' +
+      '</form>';
+    openModal('quickModal');
+  };
+
+  window.submitTarifForm = function (e) {
+    e.preventDefault();
+    var form = e.target;
+    var data = { id: form.getAttribute('data-id') || undefined };
+    form.querySelectorAll('[data-f]').forEach(function (field) {
+      var key = field.getAttribute('data-f');
+      data[key] = field.type === 'number' ? Number(field.value || 0) : field.value.trim();
+    });
+    rpc('layanan.save', { data: data }).then(function () {
+      closeModal('quickModal');
+      showToast('Layanan tersimpan.');
+      return refreshFromServer();
+    }).catch(function (err) {
+      showToast('Gagal simpan layanan: ' + err.message, true);
+    });
+  };
+
+  /* ======================================================================
+   * PANEL ADMIN: LAPORAN
+   * ==================================================================== */
+  window.renderReportSummary = function () {
+    if (!state.snap || !isAdmin()) return;
+    var visits = state.snap.kunjungan || [];
+    var paid = visits.filter(function (k) { return k.status_bayar === 'Lunas'; });
+    var totalRev = paid.reduce(function (acc, k) { return acc + Number(k.total || 0); }, 0);
+    var unpaid = visits.filter(function (k) { return k.status_bayar !== 'Lunas' && k.status !== 'Batal'; }).length;
+
+    function summaryCard(tone, label, value, sub) {
+      return '<div class="rounded-xl border p-4 ' + tone + '">' +
+        '<div class="text-[11px] font-semibold uppercase tracking-wide opacity-70">' + label + '</div>' +
+        '<div class="mt-1.5 text-xl font-bold">' + value + '</div>' +
+        (sub ? '<div class="mt-0.5 text-[10px] opacity-60">' + sub + '</div>' : '') +
+      '</div>';
+    }
+
+    $('reportSummaryBox').innerHTML =
+      summaryCard('border-emerald-200 bg-emerald-50/60 text-emerald-800', 'Pemasukan Lunas', formatRupiah(totalRev), paid.length + ' transaksi lunas') +
+      summaryCard('border-sky-200 bg-sky-50/60 text-sky-800', 'Transaksi Lunas', paid.length + ' Sesi', 'sudah dibayar') +
+      summaryCard('border-amber-200 bg-amber-50/60 text-amber-800', 'Belum Dibayar', unpaid + ' Sesi', 'menunggu pembayaran');
+
+    $('paidVisitsBody').innerHTML = paid.map(function (k) {
+      var p = patientById(k.pasien_id) || {};
+      var svc = layananById(k.layanan_id) || {};
+      return '<tr class="transition hover:bg-slate-50/70">' +
+        '<td class="whitespace-nowrap px-5 py-2.5 text-slate-500">' + escapeHtml(k.tanggal) + '</td>' +
+        '<td class="px-3 py-2.5 font-mono text-[11px] text-slate-500">' + escapeHtml(k.id) + '</td>' +
+        '<td class="px-3 py-2.5 font-semibold text-slate-800">' + escapeHtml(p.nama_bayi || '-') + '</td>' +
+        '<td class="max-w-[180px] truncate px-3 py-2.5 text-slate-600">' + escapeHtml(svc.nama || '-') + '</td>' +
+        '<td class="px-3 py-2.5"><span class="rounded-md bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">' + escapeHtml(k.metode_bayar || '-') + '</span></td>' +
+        '<td class="px-3 py-2.5 pr-5 font-bold text-emerald-700">' + formatRupiah(k.total) + '</td>' +
+      '</tr>';
+    }).join('') || '<tr><td colspan="6" class="px-5 py-10 text-center text-slate-500">Belum ada transaksi lunas.</td></tr>';
+
+    $('keuanganTableBody').innerHTML = (state.snap.keuangan || []).map(function (t) {
+      var masuk = t.tipe === 'Pemasukan';
+      return '<tr class="transition hover:bg-slate-50/70">' +
+        '<td class="whitespace-nowrap px-5 py-2.5 text-slate-500">' + escapeHtml(t.tanggal) + '</td>' +
+        '<td class="px-3 py-2.5"><span class="rounded-full px-2 py-0.5 text-[10px] font-semibold ring-1 ring-inset ' + (masuk ? 'bg-emerald-50 text-emerald-700 ring-emerald-200' : 'bg-rose-50 text-rose-700 ring-rose-200') + '">' + escapeHtml(t.tipe) + '</span></td>' +
+        '<td class="px-3 py-2.5"><span class="rounded-md bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">' + escapeHtml(t.kategori) + '</span></td>' +
+        '<td class="max-w-[220px] truncate px-3 py-2.5 text-slate-700">' + escapeHtml(t.keterangan) + '</td>' +
+        '<td class="whitespace-nowrap px-3 py-2.5 font-bold ' + (masuk ? 'text-emerald-700' : 'text-rose-600') + '">' + (masuk ? '+' : '−') + formatRupiah(t.jumlah) + '</td>' +
+        '<td class="px-3 py-2.5 text-[11px] text-slate-500">' + escapeHtml(t.oleh || '-') + '</td>' +
+        '<td class="px-3 py-2.5 pr-5"><button onclick="deleteKeuangan(\'' + escapeHtml(t.id) + '\')" class="rounded-lg px-2 py-1 font-semibold text-rose-600 transition hover:bg-rose-50">Hapus</button></td>' +
+      '</tr>';
+    }).join('') || '<tr><td colspan="7" class="px-5 py-10 text-center text-slate-500">Belum ada transaksi lain.</td></tr>';
+  };
+
+  window.openKeuanganModal = function () {
+    $('quickModalTitle').textContent = 'Catat Transaksi Lain';
+    $('quickModalBody').innerHTML =
+      '<form onsubmit="submitKeuanganForm(event)" class="space-y-3">' +
+        '<div class="grid grid-cols-2 gap-2"><div><label class="mb-1 block font-semibold">Tanggal</label><input type="date" data-f="tanggal" value="' + getTodayISO() + '" required class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5" /></div>' +
+        '<div><label class="mb-1 block font-semibold">Tipe</label><select data-f="tipe" class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5"><option value="Pengeluaran">Pengeluaran</option><option value="Pemasukan">Pemasukan</option></select></div></div>' +
+        '<div class="grid grid-cols-2 gap-2"><div><label class="mb-1 block font-semibold">Kategori</label><input type="text" data-f="kategori" value="Operasional" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5" /></div>' +
+        '<div><label class="mb-1 block font-semibold">Metode</label><select data-f="metode" class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5"><option value="Tunai">Tunai</option><option value="QRIS">QRIS</option><option value="Transfer Bank">Transfer Bank</option></select></div></div>' +
+        '<div><label class="mb-1 block font-semibold">Keterangan *</label><input type="text" data-f="keterangan" required class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5" /></div>' +
+        '<div><label class="mb-1 block font-semibold">Jumlah (Rp) *</label><input type="number" data-f="jumlah" min="1" required class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5" /></div>' +
+        '<div class="flex justify-end gap-2 pt-2"><button type="button" onclick="closeModal(\'quickModal\')" class="rounded-lg border border-slate-300 px-3 py-1.5 font-semibold">Batal</button>' +
+        '<button type="submit" class="rounded-lg bg-sky-600 px-3.5 py-1.5 font-semibold text-white">Simpan Transaksi</button></div>' +
+      '</form>';
+    openModal('quickModal');
+  };
+
+  window.submitKeuanganForm = function (e) {
+    e.preventDefault();
+    var form = e.target;
+    var data = {};
+    form.querySelectorAll('[data-f]').forEach(function (field) {
+      var key = field.getAttribute('data-f');
+      data[key] = field.type === 'number' ? Number(field.value || 0) : field.value.trim();
+    });
+    rpc('keuangan.save', { data: data }).then(function () {
+      closeModal('quickModal');
+      showToast('Transaksi tercatat.');
+      return refreshFromServer();
+    }).catch(function (err) {
+      showToast('Gagal simpan transaksi: ' + err.message, true);
+    });
+  };
+
+  window.deleteKeuangan = function (id) {
+    if (!window.confirm('Hapus transaksi ini dari buku keuangan?')) return;
+    rpc('keuangan.delete', { id: id }).then(function () {
+      showToast('Transaksi dihapus.');
+      return refreshFromServer();
+    }).catch(function (err) {
+      showToast('Gagal hapus: ' + err.message, true);
+    });
+  };
+
+  window.exportBookingsCsv = function () {
+    if (!state.snap) return;
+    var headers = ['ID Kunjungan', 'No RM', 'Tanggal', 'Jam', 'Layanan', 'Nama Bunda', 'No WA', 'Nama Bayi', 'Status', 'Pembayaran', 'Metode', 'Harga', 'Diskon', 'Total'];
+    var rows = (state.snap.kunjungan || []).map(function (k) {
+      var p = patientById(k.pasien_id) || {};
+      var svc = layananById(k.layanan_id) || {};
+      return [k.id, p.id, k.tanggal, k.jam, svc.nama, p.nama_ortu, p.no_hp, p.nama_bayi, k.status, k.status_bayar, k.metode_bayar, k.harga, k.diskon, k.total]
+        .map(function (v) { return '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"'; }).join(',');
+    });
+    var csv = [headers.join(',')].concat(rows).join('\n');
+
+    // Blob + download bisa diblokir di iframe sandbox GAS, jadi ada fallback modal teks
+    try {
+      var blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      var url = URL.createObjectURL(blob);
+      var a = document.createElement('a');
+      a.href = url;
+      a.download = 'Laporan_BabySpa_' + getTodayISO() + '.csv';
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast('File CSV berhasil diunduh.');
+    } catch (err) {
+      $('quickModalTitle').textContent = 'Salin Laporan CSV';
+      $('quickModalBody').innerHTML =
+        '<p class="mb-2 text-slate-600">Unduhan otomatis diblokir browser. Salin teks di bawah ke file .csv.</p>' +
+        '<textarea id="csvFallback" rows="10" class="w-full rounded-lg border border-slate-300 p-2 font-mono">' + escapeHtml(csv) + '</textarea>' +
+        '<div class="flex justify-end pt-2"><button onclick="closeModal(\'quickModal\')" class="rounded-lg bg-sky-600 px-3.5 py-1.5 font-semibold text-white">Tutup</button></div>';
+      openModal('quickModal');
+    }
+  };
+
+  /* ======================================================================
+   * PANEL ADMIN: STAF & AKUN
+   * ==================================================================== */
+  window.renderStaffTable = function () {
+    if (!state.snap || !isAdmin()) return;
+    var tbody = $('staffTableBody');
+    tbody.innerHTML = (state.snap.pengguna || []).map(function (u) {
+      var full = u.peran === 'admin' || u.peran === 'owner';
+      return (
+        '<tr class="transition hover:bg-slate-50/70">' +
+          '<td class="px-5 py-3 font-mono text-[11px] text-slate-500">' + escapeHtml(u.id) + '</td>' +
+          '<td class="px-3 py-3"><div class="font-semibold text-slate-900">' + escapeHtml(u.nama) + '</div></td>' +
+          '<td class="px-3 py-3"><span class="inline-block rounded-full px-2 py-0.5 text-[10px] font-semibold ring-1 ring-inset ' + (full ? 'bg-violet-50 text-violet-700 ring-violet-200' : 'bg-sky-50 text-sky-700 ring-sky-200') + '">' + (full ? 'Admin' : 'Petugas') + '</span></td>' +
+          '<td class="px-3 py-3"><span class="inline-flex items-center gap-1 text-[11px] font-semibold ' + (u.aktif ? 'text-emerald-600' : 'text-slate-500') + '"><span class="h-1.5 w-1.5 rounded-full ' + (u.aktif ? 'bg-emerald-500' : 'bg-slate-400') + '"></span>' + (u.aktif ? 'Aktif' : 'Nonaktif') + '</span></td>' +
+          '<td class="px-3 py-3 text-[11px] text-slate-500">' + escapeHtml(u.dibuat) + '</td>' +
+          '<td class="whitespace-nowrap px-3 py-3 pr-5"><button onclick="openStaffModal(\'' + escapeHtml(u.id) + '\')" class="rounded-lg bg-sky-50 px-2 py-1 font-semibold text-sky-700 transition hover:bg-sky-100">Ubah / PIN</button></td>' +
+        '</tr>'
+      );
+    }).join('') || '<tr><td colspan="6" class="px-5 py-10 text-center text-slate-500">Belum ada akun staf.</td></tr>';
+  };
+
+  window.openStaffModal = function (id) {
+    var u = id ? (state.snap.pengguna || []).filter(function (x) { return x.id === id; })[0] : null;
+    $('quickModalTitle').textContent = u ? 'Ubah Akun Staf' : 'Tambah Staf Baru';
+    $('quickModalBody').innerHTML =
+      '<form onsubmit="submitStaffForm(event)" data-id="' + (u ? escapeHtml(u.id) : '') + '" class="space-y-3">' +
+        '<div><label class="mb-1 block font-semibold">Nama *</label><input type="text" data-f="nama" value="' + (u ? escapeHtml(u.nama) : '') + '" required class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5" /></div>' +
+        '<div class="grid grid-cols-2 gap-2"><div><label class="mb-1 block font-semibold">Peran</label><select data-f="peran" class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5"><option value="petugas"' + (u && u.peran === 'petugas' ? ' selected' : '') + '>Petugas</option><option value="admin"' + (u && (u.peran === 'admin' || u.peran === 'owner') ? ' selected' : '') + '>Admin</option></select></div>' +
+        '<div><label class="mb-1 block font-semibold">Status</label><select data-f="aktif" class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5"><option value="1"' + (!u || u.aktif ? ' selected' : '') + '>Aktif</option><option value="0"' + (u && !u.aktif ? ' selected' : '') + '>Nonaktif</option></select></div></div>' +
+        '<div><label class="mb-1 block font-semibold">' + (u ? 'PIN Baru (kosongkan jika tidak diubah)' : 'PIN Login (min. 4 digit) *') + '</label><input type="password" data-f="pin" ' + (u ? '' : 'required') + ' class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5" /></div>' +
+        '<p class="text-[11px] text-slate-500">Mengganti PIN akan mengakhiri sesi login lama akun tersebut.</p>' +
+        '<div class="flex justify-end gap-2 pt-2"><button type="button" onclick="closeModal(\'quickModal\')" class="rounded-lg border border-slate-300 px-3 py-1.5 font-semibold">Batal</button>' +
+        '<button type="submit" class="rounded-lg bg-sky-600 px-3.5 py-1.5 font-semibold text-white">Simpan Akun</button></div>' +
+      '</form>';
+    openModal('quickModal');
+  };
+
+  window.submitStaffForm = function (e) {
+    e.preventDefault();
+    var form = e.target;
+    var data = { id: form.getAttribute('data-id') || undefined };
+    form.querySelectorAll('[data-f]').forEach(function (field) {
+      var key = field.getAttribute('data-f');
+      if (key === 'aktif') data.aktif = field.value === '1';
+      else if (key === 'pin') {
+        if (field.value.trim()) data.pin = field.value.trim();
+      } else data[key] = field.value.trim();
+    });
+    rpc('pengguna.save', { data: data }).then(function () {
+      closeModal('quickModal');
+      showToast('Akun staf tersimpan.');
+      return refreshFromServer();
+    }).catch(function (err) {
+      showToast('Gagal simpan akun: ' + err.message, true);
+    });
+  };
+
+  /* ======================================================================
+   * PANEL ADMIN: WALK-IN
+   * ==================================================================== */
+  window.openWalkInModal = function () {
+    var options = (state.snap.layanan || []).filter(function (s) { return s.aktif; }).map(function (s) {
+      return '<option value="' + escapeHtml(s.id) + '">' + escapeHtml(s.nama) + ' (' + formatRupiah(s.harga) + ')</option>';
+    }).join('');
+
+    var patientOptions = (state.snap.pasien || []).map(function (p) {
+      return '<option value="' + escapeHtml(p.id) + '">' + escapeHtml(p.nama_bayi) + ' · ' + escapeHtml(p.nama_ortu) + ' (' + escapeHtml(p.id) + ')</option>';
+    }).join('');
+
+    var slots = (state.timeSlots || []).map(function (s) {
+      return '<option value="' + escapeHtml(s) + '">' + escapeHtml(s) + '</option>';
+    }).join('');
+
+    $('quickModalTitle').textContent = 'Pendaftaran Pasien Walk-In';
+    $('quickModalBody').innerHTML =
+      '<form onsubmit="submitWalkIn(event)" class="space-y-3">' +
+        '<div><label class="mb-1 block font-semibold">Mode</label><select id="wiMode" onchange="toggleWalkInNewPatient()" class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2"><option value="existing">Pasien terdaftar</option><option value="new">Pasien baru</option></select></div>' +
+        '<div id="wiExistingGroup"><label class="mb-1 block font-semibold">Pilih Pasien</label><select id="wiPatient" class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2">' + patientOptions + '</select></div>' +
+        '<div id="wiNewGroup" class="hidden space-y-2 rounded-xl border border-sky-100 bg-sky-50/50 p-3">' +
+          '<div class="grid grid-cols-2 gap-2"><div><label class="mb-1 block font-semibold">Nama Bayi *</label><input type="text" id="wiBaby" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5" /></div>' +
+          '<div><label class="mb-1 block font-semibold">Tgl Lahir</label><input type="date" id="wiTglLahir" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5" /></div></div>' +
+          '<div class="grid grid-cols-2 gap-2"><div><label class="mb-1 block font-semibold">Nama Ortu *</label><input type="text" id="wiParent" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5" /></div>' +
+          '<div><label class="mb-1 block font-semibold">No. WA</label><input type="tel" id="wiPhone" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5" /></div></div>' +
+        '</div>' +
+        '<div><label class="mb-1 block font-semibold">Paket Layanan *</label><select id="wiService" class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2">' + options + '</select></div>' +
+        '<div class="grid grid-cols-2 gap-2"><div><label class="mb-1 block font-semibold">Tanggal</label><input type="date" id="wiDate" value="' + getTodayISO() + '" required class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5" /></div>' +
+        '<div><label class="mb-1 block font-semibold">Jam</label><select id="wiSlot" class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5">' + slots + '</select></div></div>' +
+        '<div><label class="mb-1 block font-semibold">Keluhan</label><input type="text" id="wiNotes" placeholder="Walk-in Studio" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5" /></div>' +
+        '<div class="flex justify-end gap-2 pt-2"><button type="button" onclick="closeModal(\'quickModal\')" class="rounded-lg border border-slate-300 px-3 py-1.5 font-semibold">Batal</button>' +
+        '<button type="submit" class="rounded-lg bg-sky-600 px-3.5 py-1.5 font-semibold text-white">Simpan Walk-In</button></div>' +
+      '</form>';
+    openModal('quickModal');
+  };
+
+  window.toggleWalkInNewPatient = function () {
+    var isNew = $('wiMode').value === 'new';
+    $('wiNewGroup').classList.toggle('hidden', !isNew);
+    $('wiExistingGroup').classList.toggle('hidden', isNew);
+  };
+
+  window.submitWalkIn = function (e) {
+    e.preventDefault();
+    var mode = $('wiMode').value;
+    var visitData = {
+      layanan_id: $('wiService').value,
+      tanggal: $('wiDate').value,
+      jam: $('wiSlot').value,
+      keluhan: $('wiNotes').value.trim() || 'Walk-in Studio',
+    };
+
+    var ensurePatient = Promise.resolve($('wiPatient').value);
+    if (mode === 'new') {
+      var baby = $('wiBaby').value.trim();
+      var parent = $('wiParent').value.trim();
+      if (!baby || !parent) {
+        showToast('Nama bayi dan orang tua wajib diisi.', true);
+        return;
+      }
+      ensurePatient = rpc('pasien.save', {
+        data: {
+          nama_bayi: baby,
+          tgl_lahir: $('wiTglLahir').value,
+          nama_ortu: parent,
+          no_hp: $('wiPhone').value.trim(),
+          jenis_kelamin: '-',
+          hubungan: 'Ibu',
+        },
+      }).then(function (user) { return user.id; });
+    }
+
+    ensurePatient.then(function (pasienId) {
+      visitData.pasien_id = pasienId;
+      return rpc('kunjungan.save', { data: visitData });
+    }).then(function () {
+      closeModal('quickModal');
+      showToast('Pasien Walk-In ditambahkan ke antrean.');
+      return refreshFromServer();
+    }).catch(function (err) {
+      showToast('Gagal walk-in: ' + err.message, true);
+    });
+  };
+})();
+</script>
+</body>
+</html>

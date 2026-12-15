@@ -1,0 +1,1771 @@
+<script>
+(function () {
+  'use strict';
+
+  var state = {
+    token: null,
+    user: null,
+    snap: null,
+    view: 'today',
+    date: '',
+    query: '',
+    month: '',
+    loading: false,
+  };
+
+  var el = {
+    boot: document.getElementById('boot'),
+    app: document.getElementById('app'),
+    toast: document.getElementById('toast'),
+    dialog: document.getElementById('dialog'),
+    dialogTitle: document.getElementById('dialog-title'),
+    dialogBody: document.getElementById('dialog-body'),
+  };
+
+  var SETUP_NEEDED = document.body.getAttribute('data-setup') === '1';
+  var CLINIC_NAME = document.body.getAttribute('data-clinic') || 'Baby Spa';
+
+  /* ------------------------------------------------------------ */
+  /* Utilities                                                     */
+  /* ------------------------------------------------------------ */
+
+  function esc(value) {
+    return String(value === undefined || value === null ? '' : value)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function rp(n) {
+    return 'Rp ' + Math.round(Number(n || 0)).toLocaleString('id-ID');
+  }
+
+  function todayISO() {
+    return state.snap && state.snap.today ? state.snap.today : new Date().toISOString().slice(0, 10);
+  }
+
+  function monthKey(iso) {
+    return String(iso || '').slice(0, 7);
+  }
+
+  function parseISO(iso) {
+    return new Date(String(iso) + 'T00:00:00');
+  }
+
+  function fmtLong(iso) {
+    try {
+      return parseISO(iso).toLocaleDateString('id-ID', {
+        weekday: 'long', day: 'numeric', month: 'long', year: 'numeric',
+      });
+    } catch (e) {
+      return iso;
+    }
+  }
+
+  function fmtShort(iso) {
+    try {
+      return parseISO(iso).toLocaleDateString('id-ID', { day: 'numeric', month: 'short' });
+    } catch (e) {
+      return iso;
+    }
+  }
+
+  function weekdayShort(iso) {
+    try {
+      return parseISO(iso).toLocaleDateString('id-ID', { weekday: 'short' });
+    } catch (e) {
+      return '';
+    }
+  }
+
+  function addDays(iso, n) {
+    var d = parseISO(iso);
+    d.setDate(d.getDate() + n);
+    var m = ('0' + (d.getMonth() + 1)).slice(-2);
+    var day = ('0' + d.getDate()).slice(-2);
+    return d.getFullYear() + '-' + m + '-' + day;
+  }
+
+  function ageLabel(lahir) {
+    if (!lahir) return '';
+    var b = parseISO(lahir);
+    var now = parseISO(todayISO());
+    var months = (now.getFullYear() - b.getFullYear()) * 12 + (now.getMonth() - b.getMonth());
+    if (now.getDate() < b.getDate()) months -= 1;
+    if (months < 0) return '';
+    if (months < 24) return months + ' bln';
+    return Math.floor(months / 12) + ' th';
+  }
+
+  function patientById(id) {
+    var list = state.snap ? state.snap.patients : [];
+    for (var i = 0; i < list.length; i++) if (String(list[i].id) === String(id)) return list[i];
+    return null;
+  }
+
+  function serviceById(id) {
+    var list = state.snap ? state.snap.services : [];
+    for (var i = 0; i < list.length; i++) if (String(list[i].id) === String(id)) return list[i];
+    return null;
+  }
+
+  function visitById(id) {
+    var list = state.snap ? state.snap.visits : [];
+    for (var i = 0; i < list.length; i++) if (String(list[i].id) === String(id)) return list[i];
+    return null;
+  }
+
+  function stockById(id) {
+    var list = state.snap ? state.snap.stock : [];
+    for (var i = 0; i < list.length; i++) if (String(list[i].id) === String(id)) return list[i];
+    return null;
+  }
+
+  function statusChip(visit) {
+    var map = {
+      booking: ['booking', 'Booking'],
+      hadir: ['hadir', 'Di tempat'],
+      selesai: ['selesai', 'Selesai'],
+      batal: ['batal', 'Batal'],
+    };
+    var s = map[visit.status] || ['booking', visit.status];
+    return '<span class="status status-' + s[0] + '">' + esc(s[1]) + '</span>';
+  }
+
+  function payChip(visit) {
+    if (visit.status === 'batal') return '';
+    if (visit.bayar === 'lunas') {
+      return '<span class="money money-paid">' + rp(visit.total) + ' · lunas</span>';
+    }
+    return '<span class="money money-due">' + rp(visit.total) + ' · belum bayar</span>';
+  }
+
+  function sortedVisits(list) {
+    return list.slice().sort(function (a, b) {
+      if (a.tanggal !== b.tanggal) return a.tanggal < b.tanggal ? -1 : 1;
+      return a.jam < b.jam ? -1 : a.jam > b.jam ? 1 : 0;
+    });
+  }
+
+  function toast(message, tone) {
+    el.toast.textContent = message;
+    el.toast.setAttribute('data-tone', tone || 'ok');
+    el.toast.hidden = false;
+    window.clearTimeout(toast.timer);
+    toast.timer = window.setTimeout(function () {
+      el.toast.hidden = true;
+    }, tone === 'error' ? 6000 : 3200);
+  }
+
+  function call(action, payload) {
+    payload = payload || {};
+    if (state.token) payload.token = state.token;
+    return new Promise(function (resolve, reject) {
+      google.script.run
+        .withSuccessHandler(function (raw) {
+          var res;
+          try {
+            res = JSON.parse(raw);
+          } catch (e) {
+            reject(new Error('Respons server tidak terbaca.'));
+            return;
+          }
+          if (!res.ok) {
+            var err = new Error(res.error || 'Permintaan gagal.');
+            err.code = res.code;
+            reject(err);
+            return;
+          }
+          resolve(res.data);
+        })
+        .withFailureHandler(function () {
+          reject(new Error('Tidak bisa menghubungi server. Periksa koneksi lalu coba lagi.'));
+        })
+        .rpc(action, payload);
+    });
+  }
+
+  function handleError(err) {
+    if (err && err.code === 401) {
+      state.token = null;
+      state.user = null;
+      state.snap = null;
+      try { sessionStorage.removeItem('bs_token'); } catch (e) {}
+      renderAuth('Sesi Anda berakhir. Masuk lagi dengan PIN.');
+      return;
+    }
+    toast(err && err.message ? err.message : 'Terjadi kesalahan.', 'error');
+  }
+
+  function withBusy(button, fn) {
+    var previous = button ? button.textContent : '';
+    if (button) {
+      button.disabled = true;
+      button.textContent = 'Menyimpan…';
+    }
+    var done = function () {
+      if (button) {
+        button.disabled = false;
+        button.textContent = previous;
+      }
+    };
+    return fn().then(done, function (err) {
+      done();
+      throw err;
+    });
+  }
+
+  /* ------------------------------------------------------------ */
+  /* Data loading                                                  */
+  /* ------------------------------------------------------------ */
+
+  function windowRange() {
+    var t = todayISO();
+    var first = t.slice(0, 8) + '01';
+    for (var i = 0; i < 11; i++) first = shiftMonth(first, -1) + '-01';
+    return { from: first, to: addDays(t, 60) };
+  }
+
+  function loadSnapshot() {
+    var range = windowRange();
+    return call('snapshot', { from: range.from, to: range.to }).then(function (data) {
+      state.snap = data;
+      state.user = data.user;
+      if (!state.date) state.date = data.today;
+      if (!state.month) state.month = monthKey(data.today);
+      if (!state.snap.today) state.snap.today = t2iso(new Date());
+      return data;
+    });
+  }
+
+  function t2iso(d) {
+    var m = ('0' + (d.getMonth() + 1)).slice(-2);
+    var day = ('0' + d.getDate()).slice(-2);
+    return d.getFullYear() + '-' + m + '-' + day;
+  }
+
+  function boot() {
+    if (SETUP_NEEDED) {
+      renderSetup();
+      return;
+    }
+    var saved = null;
+    try { saved = sessionStorage.getItem('bs_token'); } catch (e) {}
+    if (!saved) {
+      renderAuth();
+      return;
+    }
+    state.token = saved;
+    loadSnapshot()
+      .then(function () {
+        renderApp();
+      })
+      .catch(function (err) {
+        state.token = null;
+        try { sessionStorage.removeItem('bs_token'); } catch (e) {}
+        renderAuth(err && err.code === 401 ? 'Sesi berakhir. Masuk lagi dengan PIN.' : null);
+      });
+  }
+
+  /* ------------------------------------------------------------ */
+  /* Auth screens                                                  */
+  /* ------------------------------------------------------------ */
+
+  function showBoot(hidden) {
+    el.boot.hidden = !!hidden;
+  }
+
+  function renderSetup() {
+    showBoot(true);
+    el.app.hidden = false;
+    el.app.innerHTML =
+      '<div class="auth">' +
+      '  <div class="auth-plate">' +
+      '    <div>' +
+      '      <p class="brand-sub">' + esc(CLINIC_NAME) + ' · buku catatan</p>' +
+      '      <h1 class="auth-name">Mulai dengan dua akun.</h1>' +
+      '      <dl class="auth-lines">' +
+      '        <div><dt>Pemilik</dt><dd>Kelola harga, stok, staf</dd></div>' +
+      '        <div><dt>Admin</dt><dd>Jadwal, sesi, pembayaran</dd></div>' +
+      '      </dl>' +
+      '    </div>' +
+      '    <p class="auth-foot">Data tersimpan di Google Sheets milik akun ini. Tidak ada data yang dikirim ke pihak lain.</p>' +
+      '  </div>' +
+      '  <div class="auth-form-side" id="main" tabindex="-1">' +
+      '    <div class="auth-card">' +
+      '      <h2>Penyiapan awal</h2>' +
+      '      <p class="auth-intro">Isi data klinik dan dua PIN. PIN minimal 6 angka dan hanya tersimpan sebagai hash.</p>' +
+      '      <form data-form="setup" novalidate>' +
+      '        <div class="form-error" role="alert" hidden data-error="setup"></div>' +
+      '        <div class="field"><label for="s-clinic">Nama klinik</label><input id="s-clinic" name="clinic" maxlength="80" required value="Baby Spa"></div>' +
+      '        <div class="field-row">' +
+      '          <div class="field"><label for="s-owner">Nama pemilik</label><input id="s-owner" name="ownerName" maxlength="60" required autocomplete="name"></div>' +
+      '          <div class="field"><label for="s-phone">Telepon klinik</label><input id="s-phone" name="phone" maxlength="30" inputmode="tel"></div>' +
+      '        </div>' +
+      '        <div class="field"><label for="s-address">Alamat</label><input id="s-address" name="address" maxlength="160"></div>' +
+      '        <div class="field-row">' +
+      '          <div class="field"><label for="s-pin1">PIN pemilik</label><input id="s-pin1" name="ownerPin" type="password" inputmode="numeric" minlength="6" maxlength="12" required autocomplete="new-password"><p class="hint">6 sampai 12 angka.</p></div>' +
+      '          <div class="field"><label for="s-pin2">PIN admin</label><input id="s-pin2" name="adminPin" type="password" inputmode="numeric" minlength="6" maxlength="12" required autocomplete="new-password"><p class="hint">Dipakai staf di meja depan.</p></div>' +
+      '        </div>' +
+      '        <button class="btn" type="submit" style="width:100%">Simpan dan masuk</button>' +
+      '      </form>' +
+      '    </div>' +
+      '  </div>' +
+      '</div>';
+  }
+
+  function renderAuth(message) {
+    showBoot(true);
+    el.app.hidden = false;
+    el.app.innerHTML =
+      '<div class="auth">' +
+      '  <div class="auth-plate">' +
+      '    <div>' +
+      '      <p class="brand-sub">' + esc(CLINIC_NAME) + ' · buku catatan</p>' +
+      '      <h1 class="auth-name">Satu buku untuk jadwal, sesi, dan uang.</h1>' +
+      '      <dl class="auth-lines">' +
+      '        <div><dt>Jadwal</dt><dd>Siapa datang jam berapa</dd></div>' +
+      '        <div><dt>Sesi</dt><dd>BB, TB, LK, catatan SOAP</dd></div>' +
+      '        <div><dt>Uang</dt><dd>Lunas atau belum, per bulan</dd></div>' +
+      '      </dl>' +
+      '    </div>' +
+      '    <p class="auth-foot">Masuk dengan PIN yang diberikan pemilik klinik.</p>' +
+      '  </div>' +
+      '  <div class="auth-form-side" id="main" tabindex="-1">' +
+      '    <div class="auth-card">' +
+      '      <h2>Masuk</h2>' +
+      '      <p class="auth-intro">' + (message ? esc(message) : 'Masukkan PIN Anda. Tidak perlu username.') + '</p>' +
+      '      <form data-form="login" novalidate>' +
+      '        <div class="form-error" role="alert" hidden data-error="login"></div>' +
+      '        <div class="field">' +
+      '          <label for="login-pin">PIN</label>' +
+      '          <input id="login-pin" class="pin-input" name="pin" type="password" inputmode="numeric" autocomplete="current-password" minlength="6" maxlength="12" required autofocus>' +
+      '        </div>' +
+      '        <button class="btn" type="submit" style="width:100%">Masuk ke buku</button>' +
+      '      </form>' +
+      '      <p class="auth-foot">Lupa PIN? Pemilik dapat mengatur ulang lewat menu Akun setelah masuk dengan akun pemilik.</p>' +
+      '    </div>' +
+      '  </div>' +
+      '</div>';
+  }
+
+  /* ------------------------------------------------------------ */
+  /* Shell                                                         */
+  /* ------------------------------------------------------------ */
+
+  var NAV = {
+    owner: [
+      ['today', 'Hari ini'],
+      ['schedule', 'Jadwal'],
+      ['patients', 'Pasien'],
+      ['stock', 'Stok'],
+      ['money', 'Uang'],
+    ],
+    admin: [
+      ['today', 'Hari ini'],
+      ['schedule', 'Jadwal'],
+      ['patients', 'Pasien'],
+      ['stock', 'Stok'],
+    ],
+  };
+
+  function navItems() {
+    return NAV[state.user && state.user.peran === 'owner' ? 'owner' : 'admin'];
+  }
+
+  function shell(inner, actions) {
+    var items = navItems();
+    var nav = items
+      .map(function (item, index) {
+        var current = state.view === item[0] ? ' aria-current="page"' : '';
+        return (
+          '<li><button type="button" data-act="nav" data-view="' + item[0] + '"' + current + '>' +
+          '<span class="idx-n">' + ('0' + (index + 1)).slice(-2) + '</span>' +
+          '<span>' + esc(item[1]) + '</span>' +
+          '</button></li>'
+        );
+      })
+      .join('');
+
+    var dateLine = state.snap ? fmtLong(state.snap.today) : '';
+    var who = state.user ? state.user.nama : '';
+
+    el.app.innerHTML =
+      '<div class="shell">' +
+      '  <aside class="rail" aria-label="Navigasi utama">' +
+      '    <div class="brand">' +
+      '      <div class="brand-name">' + esc(state.snap ? state.snap.clinic.nama : CLINIC_NAME) + '</div>' +
+      '      <div class="brand-sub">Buku catatan harian</div>' +
+      '    </div>' +
+      '    <nav><ul class="index" style="grid-template-columns:repeat(' + items.length + ',1fr)">' + nav + '</ul></nav>' +
+      '    <div class="rail-foot">' +
+      '      <strong>' + esc(who) + '</strong>' +
+      '      <span>' + (state.user && state.user.peran === 'owner' ? 'Pemilik' : 'Admin') + '</span>' +
+      '      <div class="inline-actions" style="margin-top:8px">' +
+      '        <button type="button" class="btn btn-quiet btn-sm" data-act="open-account">Akun</button>' +
+      '        <button type="button" class="btn btn-quiet btn-sm" data-act="logout">Keluar</button>' +
+      '      </div>' +
+      '    </div>' +
+      '  </aside>' +
+      '  <div class="sheet">' +
+      '    <header class="topbar">' +
+      '      <div>' +
+      '        <div class="topbar-kicker hero-date">' + esc(dateLine) + '</div>' +
+      '        <h1>' + esc(viewTitle()) + '</h1>' +
+      '      </div>' +
+      '      <div class="topbar-actions">' + (actions || '') +
+      '        <button type="button" class="btn btn-secondary btn-sm only-mobile" data-act="open-account">Akun</button>' +
+      '      </div>' +
+      '    </header>' +
+      '    <main id="main" tabindex="-1">' + inner + '</main>' +
+      '  </div>' +
+      '</div>';
+  }
+
+  function viewTitle() {
+    var titles = {
+      today: 'Hari ini',
+      schedule: 'Jadwal',
+      patients: 'Pasien',
+      stock: 'Stok',
+      money: 'Uang',
+      account: 'Akun',
+    };
+    return titles[state.view] || 'Baby Spa';
+  }
+
+  function renderApp() {
+    showBoot(true);
+    el.app.hidden = false;
+    if (state.view === 'today') return renderToday();
+    if (state.view === 'schedule') return renderSchedule();
+    if (state.view === 'patients') return renderPatients();
+    if (state.view === 'stock') return renderStock();
+    if (state.view === 'money') return renderMoney();
+    if (state.view === 'account') return renderAccount();
+    return renderToday();
+  }
+
+  /* ------------------------------------------------------------ */
+  /* Today                                                         */
+  /* ------------------------------------------------------------ */
+
+  function renderToday() {
+    var visits = state.snap.visits.filter(function (v) {
+      return v.tanggal === state.snap.today;
+    });
+    visits = sortedVisits(visits);
+    var total = visits.filter(function (v) {
+      return v.status !== 'batal';
+    }).length;
+    var done = visits.filter(function (v) {
+      return v.status === 'selesai';
+    }).length;
+    var revenue = visits
+      .filter(function (v) {
+        return v.bayar === 'lunas' && v.status !== 'batal';
+      })
+      .reduce(function (s, v) {
+        return s + v.total;
+      }, 0);
+    var unpaid = visits.filter(function (v) {
+      return v.bayar !== 'lunas' && v.status !== 'batal';
+    });
+    var low = state.snap.stats.lowStock || [];
+
+    var inner =
+      '<p class="view-note">Catatan untuk ' + esc(fmtLong(state.snap.today)) + '. ' +
+      (total ? total + ' sesi terjadwal.' : 'Belum ada sesi terjadwal.') + '</p>' +
+      '<dl class="figures">' +
+      figure('Sesi hari ini', String(total), '') +
+      figure('Selesai', String(done), '') +
+      figure('Diterima', rp(revenue), '', '') +
+      figure('Belum dibayar', String(unpaid.length), '', unpaid.length ? 'figure-alert' : '') +
+      '</dl>';
+
+    if (low.length) {
+      inner +=
+        '<div class="notice" role="status">Stok di bawah minimum: ' +
+        low.map(function (s) {
+          return esc(s.nama) + ' (' + s.jumlah + ' ' + esc(s.satuan) + ')';
+        }).join(', ') +
+        '. <button type="button" class="btn btn-quiet btn-sm" data-act="nav" data-view="stock">Buka stok</button></div>';
+    }
+
+    inner +=
+      '<div class="section-label"><h2>Urutan sesi</h2><span>' + visits.length + ' baris</span></div>';
+
+    if (!visits.length) {
+      inner +=
+        '<div class="empty">' +
+        '  <strong>Buku hari ini masih kosong.</strong>' +
+        '  <p>Tambahkan booking untuk bayi yang sudah dijadwalkan, atau catat sesi langsung saat orang tua datang.</p>' +
+        '  <button type="button" class="btn btn-sm" data-act="open-booking">Buat booking</button>' +
+        '</div>';
+    } else {
+      inner += '<ol class="timeline">' + visits.map(slotRow).join('') + '</ol>';
+    }
+
+    shell(inner, '<button type="button" class="btn" data-act="open-booking">Booking baru</button>');
+  }
+
+  function figure(label, value, unit, cls) {
+    return (
+      '<div class="figure ' + (cls || '') + '">' +
+      '<dt class="figure-label">' + esc(label) + '</dt>' +
+      '<dd class="figure-value" style="margin:0">' + esc(value) + (unit ? '<small>' + esc(unit) + '</small>' : '') + '</dd>' +
+      '</div>'
+    );
+  }
+
+  function slotRow(visit) {
+    var p = patientById(visit.pasienId) || {};
+    var svc = serviceById(visit.layananId) || {};
+    var actions = [];
+
+    if (visit.status === 'booking') {
+      actions.push('<button type="button" class="btn btn-secondary btn-sm" data-act="set-status" data-id="' + esc(visit.id) + '" data-status="hadir">Tandai datang</button>');
+    }
+    if (visit.status === 'hadir' || visit.status === 'booking') {
+      actions.push('<button type="button" class="btn btn-secondary btn-sm" data-act="open-soap" data-id="' + esc(visit.id) + '">Catat sesi</button>');
+    }
+    if (visit.bayar !== 'lunas' && visit.status !== 'batal') {
+      actions.push('<button type="button" class="btn btn-sm" data-act="open-payment" data-id="' + esc(visit.id) + '">Pembayaran</button>');
+    }
+    if (visit.status === 'hadir') {
+      actions.push('<button type="button" class="btn btn-secondary btn-sm" data-act="set-status" data-id="' + esc(visit.id) + '" data-status="selesai">Selesai</button>');
+    }
+    if (visit.status !== 'selesai' && visit.status !== 'batal') {
+      actions.push('<button type="button" class="btn btn-danger btn-sm" data-act="set-status" data-id="' + esc(visit.id) + '" data-status="batal">Batalkan</button>');
+    }
+    actions.push('<button type="button" class="btn btn-quiet btn-sm" data-act="open-booking" data-id="' + esc(visit.id) + '">Ubah</button>');
+
+    var age = ageLabel(p.lahir);
+    var meta = [];
+    if (svc.nama) meta.push(esc(svc.nama));
+    meta.push(visit.durasi + ' menit');
+    if (visit.terapis) meta.push('terapis ' + esc(visit.terapis));
+
+    return (
+      '<li class="slot">' +
+      '<div class="slot-time">' + esc(visit.jam) + '<small>' + esc(age) + '</small></div>' +
+      '<div class="slot-main">' +
+      '  <div><span class="slot-name">' + esc(p.nama || 'Pasien') + '</span>' +
+      '  <span class="slot-age">' + esc(p.ortu ? 'orang tua ' + p.ortu : '') + '</span></div>' +
+      '  <div class="slot-meta">' + meta.join(' · ') + '</div>' +
+      (p.alergi ? '<div class="slot-note" style="color:var(--clay)">Alergi: ' + esc(p.alergi) + '</div>' : '') +
+      (visit.keluhan ? '<div class="slot-note">' + esc(visit.keluhan) + '</div>' : '') +
+      '  <div style="margin-top:8px">' + statusChip(visit) + '</div>' +
+      '</div>' +
+      '<div class="slot-side">' +
+      '  <div>' + payChip(visit) + '</div>' +
+      '  <div class="slot-actions">' + actions.join('') + '</div>' +
+      '</div>' +
+      '</li>'
+    );
+  }
+
+  /* ------------------------------------------------------------ */
+  /* Schedule                                                      */
+  /* ------------------------------------------------------------ */
+
+  function renderSchedule() {
+    var base = state.snap.today;
+    var chips = '';
+    for (var i = 0; i < 7; i++) {
+      var d = addDays(base, i);
+      var count = state.snap.visits.filter(function (v) {
+        return v.tanggal === d && v.status !== 'batal';
+      }).length;
+      chips +=
+        '<button type="button" class="btn btn-secondary btn-sm" data-act="pick-date" data-date="' + d + '"' +
+        (state.date === d ? ' aria-pressed="true"' : '') + '>' +
+        weekdayShort(d) + ' ' + fmtShort(d) + (count ? ' (' + count + ')' : '') +
+        '</button>';
+    }
+
+    var list = sortedVisits(state.snap.visits.filter(function (v) {
+      return v.tanggal === state.date;
+    }));
+
+    var inner =
+      '<p class="view-note">Pilih tanggal lalu tambahkan booking. Sistem menolak jadwal yang bertabrakan untuk terapis yang sama.</p>' +
+      '<div class="inline-actions" style="margin-bottom:14px" role="group" aria-label="Pilih tanggal">' + chips +
+      '  <label class="tiny muted" style="align-self:center" for="other-date">Tanggal lain</label>' +
+      '  <input id="other-date" type="date" value="' + esc(state.date) + '" data-role="date-input" style="min-height:36px;padding:4px 8px;border:1px solid var(--rule);border-radius:4px;background:var(--raised)">' +
+      '</div>' +
+      '<div class="section-label"><h2>' + esc(fmtLong(state.date)) + '</h2><span>' + list.length + ' sesi</span></div>';
+
+    if (!list.length) {
+      inner += '<div class="empty"><strong>Tidak ada jadwal di tanggal ini.</strong><p>Tambahkan booking bila sudah ada janji dengan orang tua.</p><button type="button" class="btn btn-sm" data-act="open-booking">Booking baru</button></div>';
+    } else {
+      inner += '<ol class="timeline">' + list.map(slotRow).join('') + '</ol>';
+    }
+
+    shell(inner, '<button type="button" class="btn" data-act="open-booking">Booking baru</button>');
+
+    var input = document.getElementById('other-date');
+    if (input) {
+      input.addEventListener('change', function () {
+        if (input.value) {
+          state.date = input.value;
+          renderApp();
+        }
+      });
+    }
+  }
+
+  /* ------------------------------------------------------------ */
+  /* Patients                                                      */
+  /* ------------------------------------------------------------ */
+
+  function renderPatients() {
+    var query = state.query.trim().toLowerCase();
+    var list = state.snap.patients.filter(function (p) {
+      if (!query) return true;
+      return [p.nama, p.ortu, p.hp, p.alamat].join(' ').toLowerCase().indexOf(query) >= 0;
+    });
+    list.sort(function (a, b) {
+      return String(a.nama).localeCompare(String(b.nama));
+    });
+
+    var rows = list
+      .map(function (p) {
+        var visits = state.snap.visits.filter(function (v) {
+          return String(v.pasienId) === String(p.id);
+        }).length;
+        return (
+          '<tr>' +
+          '<td><button type="button" class="row-btn" data-act="view-patient" data-id="' + esc(p.id) + '">' + esc(p.nama) + '</button>' +
+          '<div class="tiny muted">' + esc(ageLabel(p.lahir)) + ' · ' + esc(p.jk === 'L' ? 'laki-laki' : 'perempuan') + '</div></td>' +
+          '<td>' + esc(p.ortu || '-') + '<div class="tiny muted">' + esc(p.hubungan || '') + '</div></td>' +
+          '<td>' + esc(p.hp || '-') + '</td>' +
+          '<td>' + (p.alergi ? '<span style="color:var(--clay)">' + esc(p.alergi) + '</span>' : '<span class="muted">-</span>') + '</td>' +
+          '<td class="num">' + visits + '</td>' +
+          '<td><button type="button" class="btn btn-quiet btn-sm" data-act="open-patient" data-id="' + esc(p.id) + '">Ubah</button></td>' +
+          '</tr>'
+        );
+      })
+      .join('');
+
+    var inner =
+      '<p class="view-note">Data bayi dan orang tua. Alergi ditampilkan di setiap sesi agar terapis membacanya sebelum memulai.</p>' +
+      '<div class="field" style="max-width:340px;margin-bottom:18px">' +
+      '  <label for="patient-search">Cari pasien</label>' +
+      '  <input id="patient-search" type="search" placeholder="Nama bayi, orang tua, atau nomor HP" value="' + esc(state.query) + '" data-role="patient-search">' +
+      '</div>';
+
+    if (!list.length) {
+      inner += query
+        ? '<div class="empty"><strong>Tidak ada pasien yang cocok.</strong><p>Coba kata kunci lain atau kosongkan pencarian.</p></div>'
+        : '<div class="empty"><strong>Belum ada pasien.</strong><p>Tambahkan bayi pertama untuk mulai membuat jadwal.</p><button type="button" class="btn btn-sm" data-act="open-patient">Pasien baru</button></div>';
+    } else {
+      inner +=
+        '<div class="table-wrap"><table class="ledger">' +
+        '<thead><tr><th scope="col">Bayi</th><th scope="col">Orang tua</th><th scope="col">HP</th><th scope="col">Alergi</th><th scope="col" class="num">Sesi</th><th scope="col"><span style="position:absolute;left:-9999px">Tindakan</span></th></tr></thead>' +
+        '<tbody>' + rows + '</tbody></table></div>';
+    }
+
+    shell(inner, '<button type="button" class="btn" data-act="open-patient">Pasien baru</button>');
+
+    var input = document.getElementById('patient-search');
+    if (input) {
+      input.addEventListener('input', function () {
+        state.query = input.value;
+        var atEnd = input.selectionStart === input.value.length;
+        renderApp();
+        var again = document.getElementById('patient-search');
+        if (again) {
+          again.focus();
+          if (atEnd) again.setSelectionRange(again.value.length, again.value.length);
+        }
+      });
+    }
+  }
+
+  /* ------------------------------------------------------------ */
+  /* Stock                                                         */
+  /* ------------------------------------------------------------ */
+
+  function renderStock() {
+    var isOwner = state.user.peran === 'owner';
+    var list = state.snap.stock.slice().sort(function (a, b) {
+      var la = a.jumlah <= a.minimum ? 0 : 1;
+      var lb = b.jumlah <= b.minimum ? 0 : 1;
+      if (la !== lb) return la - lb;
+      return String(a.nama).localeCompare(String(b.nama));
+    });
+
+    var rows = list
+      .map(function (s) {
+        var low = s.jumlah <= s.minimum;
+        return (
+          '<tr>' +
+          '<td><strong>' + esc(s.nama) + '</strong><div class="tiny muted">' + esc(s.kategori) + '</div></td>' +
+          '<td class="num">' + s.jumlah + ' ' + esc(s.satuan) + '</td>' +
+          '<td class="num">' + s.minimum + '</td>' +
+          '<td>' + (low ? '<span class="status status-batal">Perlu restock</span>' : '<span class="muted tiny">Aman</span>') + '</td>' +
+          (isOwner ? '<td class="num">' + rp(s.hargaBeli) + '</td>' : '') +
+          '<td><div class="inline-actions">' +
+          '<button type="button" class="btn btn-quiet btn-sm" data-act="open-adjust" data-id="' + esc(s.id) + '">Sesuaikan</button>' +
+          (isOwner ? '<button type="button" class="btn btn-quiet btn-sm" data-act="open-stock" data-id="' + esc(s.id) + '">Ubah</button>' : '') +
+          '</div></td>' +
+          '</tr>'
+        );
+      })
+      .join('');
+
+    var inner =
+      '<p class="view-note">Stok berkurang otomatis saat bahan dipakai di catatan sesi. Penyesuaian manual meminta alasan agar jejaknya jelas.</p>';
+
+    if (isOwner) {
+      inner +=
+        '<dl class="figures" style="grid-template-columns:repeat(3,minmax(0,1fr))">' +
+        figure('Jenis bahan', String(list.length), '') +
+        figure('Perlu restock', String(list.filter(function (s) { return s.jumlah <= s.minimum; }).length), '', list.some(function (s) { return s.jumlah <= s.minimum; }) ? 'figure-alert' : '') +
+        figure('Nilai stok', rp(state.snap.stockValue || 0), '') +
+        '</dl>';
+    }
+
+    if (!list.length) {
+      inner += '<div class="empty"><strong>Belum ada bahan.</strong><p>Catat minyak pijat, sabun, handuk, dan bahan habis pakai lain agar stok tidak terkejut.</p>' +
+        (isOwner ? '<button type="button" class="btn btn-sm" data-act="open-stock">Bahan baru</button>' : '') + '</div>';
+    } else {
+      inner +=
+        '<div class="table-wrap"><table class="ledger">' +
+        '<thead><tr><th scope="col">Bahan</th><th scope="col" class="num">Jumlah</th><th scope="col" class="num">Minimum</th><th scope="col">Status</th>' +
+        (isOwner ? '<th scope="col" class="num">Harga beli</th>' : '') +
+        '<th scope="col"><span style="position:absolute;left:-9999px">Tindakan</span></th></tr></thead>' +
+        '<tbody>' + rows + '</tbody></table></div>';
+    }
+
+    shell(inner, isOwner ? '<button type="button" class="btn" data-act="open-stock">Bahan baru</button>' : '');
+  }
+
+  /* ------------------------------------------------------------ */
+  /* Money                                                         */
+  /* ------------------------------------------------------------ */
+
+  function renderMoney() {
+    if (state.user.peran !== 'owner') {
+      state.view = 'today';
+      return renderToday();
+    }
+    var key = state.month;
+    var inMonth = state.snap.visits.filter(function (v) {
+      return monthKey(v.tanggal) === key && v.status !== 'batal';
+    });
+    var paid = inMonth.filter(function (v) {
+      return v.bayar === 'lunas';
+    });
+    var due = inMonth.filter(function (v) {
+      return v.bayar !== 'lunas';
+    });
+    var revenue = paid.reduce(function (s, v) {
+      return s + v.total;
+    }, 0);
+    var dueTotal = due.reduce(function (s, v) {
+      return s + v.total;
+    }, 0);
+
+    var monthLabel;
+    try {
+      monthLabel = new Date(key + '-01T00:00:00').toLocaleDateString('id-ID', { month: 'long', year: 'numeric' });
+    } catch (e) {
+      monthLabel = key;
+    }
+
+    var dueRows = due
+      .slice()
+      .sort(function (a, b) {
+        return a.tanggal < b.tanggal ? -1 : 1;
+      })
+      .map(function (v) {
+        var p = patientById(v.pasienId) || {};
+        return (
+          '<tr>' +
+          '<td>' + esc(fmtShort(v.tanggal)) + '<div class="tiny muted">' + esc(v.jam) + '</div></td>' +
+          '<td>' + esc(p.nama || '-') + '<div class="tiny muted">' + esc(p.ortu || '') + '</div></td>' +
+          '<td>' + esc((serviceById(v.layananId) || {}).nama || '-') + '</td>' +
+          '<td class="num">' + rp(v.total) + '</td>' +
+          '<td><button type="button" class="btn btn-sm" data-act="open-payment" data-id="' + esc(v.id) + '">Catat bayar</button></td>' +
+          '</tr>'
+        );
+      })
+      .join('');
+
+    var paidRows = paid
+      .slice()
+      .sort(function (a, b) {
+        return a.dibayar < b.dibayar ? 1 : -1;
+      })
+      .slice(0, 12)
+      .map(function (v) {
+        var p = patientById(v.pasienId) || {};
+        return (
+          '<tr>' +
+          '<td>' + esc(fmtShort(v.tanggal)) + '</td>' +
+          '<td>' + esc(p.nama || '-') + '</td>' +
+          '<td>' + esc(v.metode || '-') + '</td>' +
+          '<td class="num">' + rp(v.total) + '</td>' +
+          '</tr>'
+        );
+      })
+      .join('');
+
+    var services = state.snap.services
+      .map(function (s) {
+        return (
+          '<tr>' +
+          '<td>' + esc(s.nama) + (s.aktif ? '' : ' <span class="tiny muted">(nonaktif)</span>') + '</td>' +
+          '<td class="num">' + s.durasi + ' mnt</td>' +
+          '<td class="num">' + rp(s.harga) + '</td>' +
+          '<td><button type="button" class="btn btn-quiet btn-sm" data-act="open-service" data-id="' + esc(s.id) + '">Ubah</button></td>' +
+          '</tr>'
+        );
+      })
+      .join('');
+
+    var inner =
+      '<div class="inline-actions" style="margin-bottom:6px" role="group" aria-label="Pilih bulan">' +
+      '<button type="button" class="btn btn-quiet btn-sm" data-act="month-shift" data-delta="-1">Bulan sebelumnya</button>' +
+      '<span style="align-self:center;font-family:var(--display);font-size:18px">' + esc(monthLabel) + '</span>' +
+      '<button type="button" class="btn btn-quiet btn-sm" data-act="month-shift" data-delta="1">Bulan berikutnya</button>' +
+      '</div>' +
+      '<p class="view-note">Angka diambil dari kunjungan berstatus selesai dan tercatat bayar. Bulan berjalan masih bisa berubah.</p>' +
+      '<dl class="figures">' +
+      figure('Diterima', rp(revenue), '') +
+      figure('Belum dibayar', rp(dueTotal), '', dueTotal ? 'figure-alert' : '') +
+      figure('Sesi lunas', String(paid.length), '') +
+      figure('Sesi belum bayar', String(due.length), '', due.length ? 'figure-alert' : '') +
+      '</dl>' +
+      '<div class="section-label"><h2>Belum dibayar</h2><span>' + due.length + ' kunjungan</span></div>';
+
+    if (!due.length) {
+      inner += '<div class="empty"><strong>Tidak ada tagihan terbuka.</strong><p>Semua kunjungan bulan ini sudah tercatat lunas.</p></div>';
+    } else {
+      inner +=
+        '<div class="table-wrap"><table class="ledger"><thead><tr><th scope="col">Tanggal</th><th scope="col">Pasien</th><th scope="col">Layanan</th><th scope="col" class="num">Total</th><th scope="col"><span style="position:absolute;left:-9999px">Tindakan</span></th></tr></thead><tbody>' +
+        dueRows + '</tbody></table></div>';
+    }
+
+    inner +=
+      '<div class="section-label" style="margin-top:32px"><h2>Pembayaran terakhir</h2><span>maksimum 12 baris</span></div>';
+    if (!paid.length) {
+      inner += '<div class="empty"><strong>Belum ada pembayaran.</strong><p>Pembayaran yang dicatat akan muncul di sini.</p></div>';
+    } else {
+      inner +=
+        '<div class="table-wrap"><table class="ledger"><thead><tr><th scope="col">Tanggal</th><th scope="col">Pasien</th><th scope="col">Metode</th><th scope="col" class="num">Jumlah</th></tr></thead><tbody>' +
+        paidRows + '</tbody></table></div>';
+    }
+
+    inner +=
+      '<div class="section-label" style="margin-top:32px"><h2>Daftar harga</h2><span>' + state.snap.services.length + ' layanan</span></div>' +
+      '<div class="table-wrap"><table class="ledger"><thead><tr><th scope="col">Layanan</th><th scope="col" class="num">Durasi</th><th scope="col" class="num">Harga</th><th scope="col"><span style="position:absolute;left:-9999px">Tindakan</span></th></tr></thead><tbody>' +
+      services + '</tbody></table></div>' +
+      '<div style="margin-top:12px"><button type="button" class="btn btn-secondary btn-sm" data-act="open-service">Layanan baru</button></div>';
+
+    shell(inner, '');
+  }
+
+  /* ------------------------------------------------------------ */
+  /* Account                                                       */
+  /* ------------------------------------------------------------ */
+
+  function renderAccount() {
+    var isOwner = state.user.peran === 'owner';
+    var inner =
+      '<p class="view-note">Akun yang sedang dipakai: <strong>' + esc(state.user.nama) + '</strong> (' + (isOwner ? 'pemilik' : 'admin') + ').</p>' +
+      '<div class="section-label"><h2>Ganti PIN</h2><span>minimal 6 angka</span></div>' +
+      '<form data-form="pin" style="max-width:420px" novalidate>' +
+      '  <div class="form-error" role="alert" hidden data-error="pin"></div>' +
+      '  <div class="field"><label for="pin-current">PIN sekarang</label><input id="pin-current" name="current" type="password" inputmode="numeric" autocomplete="current-password" required></div>' +
+      '  <div class="field"><label for="pin-next">PIN baru</label><input id="pin-next" name="next" type="password" inputmode="numeric" minlength="6" maxlength="12" autocomplete="new-password" required></div>' +
+      '  <button type="submit" class="btn">Simpan PIN baru</button>' +
+      '</form>';
+
+    if (isOwner) {
+      var staff = (state.snap.staff || [])
+        .map(function (u) {
+          return (
+            '<tr>' +
+            '<td>' + esc(u.nama) + '</td>' +
+            '<td>' + (u.peran === 'owner' ? 'Pemilik' : 'Admin') + '</td>' +
+            '<td>' + (u.aktif ? 'Aktif' : '<span class="muted">Nonaktif</span>') + '</td>' +
+            '<td><button type="button" class="btn btn-quiet btn-sm" data-act="open-staff" data-id="' + esc(u.id) + '">Ubah</button></td>' +
+            '</tr>'
+          );
+        })
+        .join('');
+
+      inner +=
+        '<div class="section-label" style="margin-top:32px"><h2>Staf</h2><span>' + (state.snap.staff || []).length + ' akun</span></div>' +
+        '<div class="table-wrap"><table class="ledger"><thead><tr><th scope="col">Nama</th><th scope="col">Peran</th><th scope="col">Status</th><th scope="col"><span style="position:absolute;left:-9999px">Tindakan</span></th></tr></thead><tbody>' +
+        staff + '</tbody></table></div>' +
+        '<div style="margin-top:12px"><button type="button" class="btn btn-secondary btn-sm" data-act="open-staff">Tambah staf</button></div>' +
+        '<div class="section-label" style="margin-top:32px"><h2>Klinik</h2><span>tampil di halaman masuk</span></div>' +
+        '<form data-form="clinic" style="max-width:520px" novalidate>' +
+        '  <div class="form-error" role="alert" hidden data-error="clinic"></div>' +
+        '  <div class="field"><label for="c-name">Nama klinik</label><input id="c-name" name="nama" maxlength="80" value="' + esc(state.snap.clinic.nama) + '" required></div>' +
+        '  <div class="field-row">' +
+        '    <div class="field"><label for="c-phone">Telepon</label><input id="c-phone" name="telepon" maxlength="30" inputmode="tel" value="' + esc(state.snap.clinic.telepon) + '"></div>' +
+        '    <div class="field"><label for="c-addr">Alamat</label><input id="c-addr" name="alamat" maxlength="160" value="' + esc(state.snap.clinic.alamat) + '"></div>' +
+        '  </div>' +
+        '  <button type="submit" class="btn">Simpan data klinik</button>' +
+        '</form>';
+    }
+
+    inner +=
+      '<div class="section-label" style="margin-top:32px"><h2>Sesi ini</h2><span>PIN tidak disimpan di browser</span></div>' +
+      '<div class="inline-actions"><button type="button" class="btn btn-secondary" data-act="logout">Keluar dari akun</button></div>';
+
+    shell(inner, '<button type="button" class="btn btn-secondary" data-act="nav" data-view="today">Kembali ke hari ini</button>');
+  }
+
+  /* ------------------------------------------------------------ */
+  /* Dialogs                                                       */
+  /* ------------------------------------------------------------ */
+
+  function openDialog(title, body) {
+    el.dialogTitle.textContent = title;
+    el.dialogBody.innerHTML = body;
+    if (!el.dialog.open) el.dialog.showModal();
+    var first = el.dialogBody.querySelector('input, select, textarea, button');
+    if (first) first.focus();
+  }
+
+  function closeDialog() {
+    if (el.dialog.open) el.dialog.close();
+    el.dialogBody.innerHTML = '';
+  }
+
+  function dialogError(key, message) {
+    var node = el.dialogBody.querySelector('[data-error="' + key + '"]');
+    if (!node) return;
+    if (message) {
+      node.textContent = message;
+      node.hidden = false;
+    } else {
+      node.textContent = '';
+      node.hidden = true;
+    }
+  }
+
+  function bookingDialog(id) {
+    var visit = id ? visitById(id) : null;
+    var services = state.snap.services.filter(function (s) {
+      return s.aktif;
+    });
+    var serviceOptions = services
+      .map(function (s) {
+        return '<option value="' + esc(s.id) + '"' + (visit && String(visit.layananId) === String(s.id) ? ' selected' : '') + '>' +
+          esc(s.nama) + ' · ' + s.durasi + ' mnt · ' + rp(s.harga) + '</option>';
+      })
+      .join('');
+    var patients = state.snap.patients.slice().sort(function (a, b) {
+      return String(a.nama).localeCompare(String(b.nama));
+    });
+    var patientOptions = patients
+      .map(function (p) {
+        return '<option value="' + esc(p.id) + '"' + (visit && String(visit.pasienId) === String(p.id) ? ' selected' : '') + '>' +
+          esc(p.nama) + ' · ' + esc(p.ortu || 'orang tua') + '</option>';
+      })
+      .join('');
+
+    var selected = visit ? serviceById(visit.layananId) : services[0];
+    var date = visit ? visit.tanggal : state.date || state.snap.today;
+    var jam = visit ? visit.jam : '09:00';
+
+    openDialog(
+      visit ? 'Ubah booking' : 'Booking baru',
+      (patients.length
+        ? ''
+        : '<div class="notice notice-clay">Belum ada pasien. Isi data pasien baru di bawah.</div>') +
+      '<form data-form="booking" novalidate data-id="' + esc(visit ? visit.id : '') + '">' +
+      '  <div class="form-error" role="alert" hidden data-error="booking"></div>' +
+      '  <div class="field"><label for="b-patient">Pasien</label><select id="b-patient" name="pasienId" required>' + patientOptions + '</select></div>' +
+      '  <div class="field"><button type="button" class="btn btn-secondary btn-sm" data-act="booking-new-patient">+ Tambah pasien baru</button></div>' +
+      '  <div id="b-new-patient" hidden>' + patientMiniFields(null) + '</div>' +
+      '  <div class="field"><label for="b-service">Layanan</label><select id="b-service" name="layananId" data-role="service">' + serviceOptions + '</select></div>' +
+      '  <div class="field-row">' +
+      '    <div class="field"><label for="b-date">Tanggal</label><input id="b-date" name="tanggal" type="date" value="' + esc(date) + '" required></div>' +
+      '    <div class="field"><label for="b-time">Jam mulai</label><input id="b-time" name="jam" type="time" value="' + esc(jam) + '" required></div>' +
+      '    <div class="field"><label for="b-duration">Durasi (menit)</label><input id="b-duration" name="durasi" type="number" min="15" max="240" step="5" value="' + esc(visit ? visit.durasi : (selected ? selected.durasi : 60)) + '" required></div>' +
+      '  </div>' +
+      '  <div class="field-row">' +
+      '    <div class="field"><label for="b-terapis">Terapis</label><input id="b-terapis" name="terapis" maxlength="60" value="' + esc(visit ? visit.terapis : 'Bidan') + '" required></div>' +
+      '    <div class="field"><label for="b-price">Harga</label><input id="b-price" name="harga" type="number" min="0" step="1000" value="' + esc(visit ? visit.harga : (selected ? selected.harga : 0)) + '" required></div>' +
+      '  </div>' +
+      '  <div class="field"><label for="b-notes">Catatan awal (opsional)</label><textarea id="b-notes" name="keluhan" maxlength="400" placeholder="Contoh: bayi rewel, minta fokus pijat perut.">' + esc(visit ? visit.keluhan : '') + '</textarea></div>' +
+      '  <div class="dialog-actions">' +
+      '    <button type="button" class="btn btn-secondary" data-act="close-dialog">Batal</button>' +
+      '    <button type="submit" class="btn">' + (visit ? 'Simpan perubahan' : 'Simpan booking') + '</button>' +
+      '  </div>' +
+      '</form>'
+    );
+
+    var select = document.getElementById('b-service');
+    if (select) {
+      select.addEventListener('change', function () {
+        var svc = serviceById(select.value);
+        if (!svc) return;
+        var duration = document.getElementById('b-duration');
+        var price = document.getElementById('b-price');
+        if (duration && !visit) duration.value = svc.durasi;
+        if (price && !visit) price.value = svc.harga;
+      });
+    }
+  }
+
+  function patientMiniFields(p) {
+    return (
+      '<fieldset>' +
+      '  <legend>Data pasien baru</legend>' +
+      '  <div class="field-row">' +
+      '    <div class="field"><label for="np-name">Nama bayi</label><input id="np-name" name="np_nama" maxlength="80" required></div>' +
+      '    <div class="field"><label for="np-birth">Tanggal lahir</label><input id="np-birth" name="np_lahir" type="date" required></div>' +
+      '  </div>' +
+      '  <div class="field-row">' +
+      '    <div class="field"><label for="np-jk">Jenis kelamin</label><select id="np-jk" name="np_jk"><option value="P">Perempuan</option><option value="L">Laki-laki</option></select></div>' +
+      '    <div class="field"><label for="np-ortu">Nama orang tua</label><input id="np-ortu" name="np_ortu" maxlength="80" required></div>' +
+      '    <div class="field"><label for="np-hub">Hubungan</label><select id="np-hub" name="np_hubungan"><option>Ibu</option><option>Ayah</option><option>Wali</option></select></div>' +
+      '  </div>' +
+      '  <div class="field"><label for="np-hp">Nomor HP</label><input id="np-hp" name="np_hp" maxlength="20" inputmode="tel"></div>' +
+      '  <div class="field"><label for="np-alergi">Alergi</label><input id="np-alergi" name="np_alergi" maxlength="200" placeholder="Contoh: minyak kayu putih, lotion beraroma"><p class="hint">Ditampilkan menonjol di setiap sesi.</p></div>' +
+      '  <div class="field"><button type="button" class="btn btn-quiet btn-sm" data-act="booking-cancel-new-patient">Tutup form pasien</button></div>' +
+      '</fieldset>'
+    );
+  }
+
+  function patientDialog(id) {
+    var p = id ? patientById(id) : null;
+    openDialog(
+      p ? 'Ubah data pasien' : 'Pasien baru',
+      '<form data-form="patient" novalidate data-id="' + esc(p ? p.id : '') + '">' +
+      '  <div class="form-error" role="alert" hidden data-error="patient"></div>' +
+      '  <div class="field-row">' +
+      '    <div class="field"><label for="p-name">Nama bayi</label><input id="p-name" name="nama" maxlength="80" value="' + esc(p ? p.nama : '') + '" required autofocus></div>' +
+      '    <div class="field"><label for="p-birth">Tanggal lahir</label><input id="p-birth" name="lahir" type="date" value="' + esc(p ? p.lahir : '') + '" required></div>' +
+      '  </div>' +
+      '  <div class="field-row">' +
+      '    <div class="field"><label for="p-jk">Jenis kelamin</label><select id="p-jk" name="jk"><option value="P"' + (p && p.jk === 'P' ? ' selected' : '') + '>Perempuan</option><option value="L"' + (p && p.jk === 'L' ? ' selected' : '') + '>Laki-laki</option></select></div>' +
+      '    <div class="field"><label for="p-ortu">Nama orang tua</label><input id="p-ortu" name="ortu" maxlength="80" value="' + esc(p ? p.ortu : '') + '" required></div>' +
+      '    <div class="field"><label for="p-hub">Hubungan</label><select id="p-hub" name="hubungan"><option' + (p && p.hubungan === 'Ibu' ? ' selected' : '') + '>Ibu</option><option' + (p && p.hubungan === 'Ayah' ? ' selected' : '') + '>Ayah</option><option' + (p && p.hubungan === 'Wali' ? ' selected' : '') + '>Wali</option></select></div>' +
+      '  </div>' +
+      '  <div class="field-row">' +
+      '    <div class="field"><label for="p-hp">Nomor HP</label><input id="p-hp" name="hp" maxlength="20" inputmode="tel" value="' + esc(p ? p.hp : '') + '"></div>' +
+      '    <div class="field"><label for="p-addr">Alamat</label><input id="p-addr" name="alamat" maxlength="200" value="' + esc(p ? p.alamat : '') + '"></div>' +
+      '  </div>' +
+      '  <div class="field"><label for="p-alergi">Alergi</label><input id="p-alergi" name="alergi" maxlength="200" value="' + esc(p ? p.alergi : '') + '" placeholder="Contoh: minyak kayu putih, lotion beraroma"><p class="hint">Ditampilkan menonjol di setiap sesi.</p></div>' +
+      '  <div class="field"><label for="p-note">Catatan lain</label><textarea id="p-note" name="catatan" maxlength="400">' + esc(p ? p.catatan : '') + '</textarea></div>' +
+      '  <div class="dialog-actions">' +
+      '    <button type="button" class="btn btn-secondary" data-act="close-dialog">Batal</button>' +
+      '    <button type="submit" class="btn">Simpan pasien</button>' +
+      '  </div>' +
+      '</form>'
+    );
+  }
+
+  function patientHistoryDialog(id) {
+    var p = patientById(id);
+    if (!p) return;
+    var history = state.snap.visits
+      .filter(function (v) {
+        return String(v.pasienId) === String(id);
+      })
+      .sort(function (a, b) {
+        if (a.tanggal === b.tanggal) return a.jam < b.jam ? 1 : -1;
+        return a.tanggal < b.tanggal ? 1 : -1;
+      });
+
+    var rows = history
+      .map(function (v) {
+        var svc = serviceById(v.layananId) || {};
+        var notes = [];
+        if (v.subjektif) notes.push('S: ' + v.subjektif);
+        if (v.objektif) notes.push('O: ' + v.objektif);
+        if (v.assessment) notes.push('A: ' + v.assessment);
+        if (v.plan) notes.push('P: ' + v.plan);
+        return (
+          '<li class="slot" style="grid-template-columns:88px minmax(0,1fr);padding:12px 0">' +
+          '<div class="slot-time" style="font-size:16px">' + esc(fmtShort(v.tanggal)) + '<small>' + esc(v.jam) + '</small></div>' +
+          '<div class="slot-main">' +
+          '  <div class="slot-name">' + esc(svc.nama || 'Sesi') + ' <span class="slot-age">' + esc(v.status) + '</span></div>' +
+          '  <div class="slot-meta">' +
+          (v.bb ? 'BB ' + v.bb + ' kg · ' : '') +
+          (v.tb ? 'TB ' + v.tb + ' cm · ' : '') +
+          (v.lk ? 'LK ' + v.lk + ' cm · ' : '') +
+          (v.suhu ? 'Suhu ' + v.suhu + ' C · ' : '') +
+          rp(v.total) + '</div>' +
+          (notes.length ? '<div class="slot-note">' + esc(notes.join(' ')) + '</div>' : '') +
+          (v.treatment ? '<div class="slot-note">' + esc(v.treatment) + '</div>' : '') +
+          '</div>' +
+          '</li>'
+        );
+      })
+      .join('');
+
+    openDialog(
+      p.nama,
+      '<dl class="auth-lines" style="max-width:none;margin-bottom:16px">' +
+      '<div><dt>Lahir</dt><dd>' + esc(fmtLong(p.lahir)) + ' (' + esc(ageLabel(p.lahir)) + ')</dd></div>' +
+      '<div><dt>Orang tua</dt><dd>' + esc(p.ortu || '-') + ' · ' + esc(p.hubungan || '') + '</dd></div>' +
+      '<div><dt>HP</dt><dd>' + esc(p.hp || '-') + '</dd></div>' +
+      '<div><dt>Alamat</dt><dd>' + esc(p.alamat || '-') + '</dd></div>' +
+      (p.alergi ? '<div><dt>Alergi</dt><dd style="color:var(--clay)">' + esc(p.alergi) + '</dd></div>' : '') +
+      (p.catatan ? '<div><dt>Catatan</dt><dd>' + esc(p.catatan) + '</dd></div>' : '') +
+      '</dl>' +
+      '<div class="section-label"><h2>Riwayat sesi</h2><span>' + history.length + ' sesi</span></div>' +
+      (history.length
+        ? '<ul style="list-style:none;margin:0;padding:0;border-top:1px solid var(--rule)">' + rows + '</ul>'
+        : '<div class="empty"><strong>Belum ada sesi tercatat.</strong><p>Riwayat muncul setelah sesi pertama disimpan.</p></div>') +
+      '<div class="dialog-actions">' +
+      '  <button type="button" class="btn btn-secondary" data-act="close-dialog">Tutup</button>' +
+      '  <button type="button" class="btn" data-act="open-patient" data-id="' + esc(p.id) + '">Ubah data</button>' +
+      '</div>'
+    );
+  }
+
+  function soapDialog(id) {
+    var visit = visitById(id);
+    if (!visit) return;
+    var p = patientById(visit.pasienId) || {};
+    var svc = serviceById(visit.layananId) || {};
+    var usage = visit.pemakaian || [];
+
+    var usageRows = (usage.length ? usage : [{}])
+      .map(function (line) {
+        return usageRowHtml(line.stokId, line.jumlah);
+      })
+      .join('');
+
+    openDialog(
+      'Catatan sesi',
+      '<div class="notice' + (p.alergi ? ' notice-clay' : '') + '">' +
+      (p.alergi ? 'Alergi: ' + esc(p.alergi) + '. ' : '') +
+      esc(p.nama || '') + ' · ' + esc(svc.nama || '') + ' · ' + esc(visit.jam) + '</div>' +
+      '<form data-form="soap" novalidate data-id="' + esc(visit.id) + '">' +
+      '  <div class="form-error" role="alert" hidden data-error="soap"></div>' +
+      '  <fieldset>' +
+      '    <legend>Pengukuran</legend>' +
+      '    <div class="field-row">' +
+      '      <div class="field"><label for="s-bb">Berat badan (kg)</label><input id="s-bb" name="bb" type="number" min="0" max="30" step="0.1" value="' + esc(visit.bb === null ? '' : visit.bb) + '"></div>' +
+      '      <div class="field"><label for="s-tb">Tinggi badan (cm)</label><input id="s-tb" name="tb" type="number" min="0" max="150" step="0.1" value="' + esc(visit.tb === null ? '' : visit.tb) + '"></div>' +
+      '      <div class="field"><label for="s-lk">Lingkar kepala (cm)</label><input id="s-lk" name="lk" type="number" min="0" max="100" step="0.1" value="' + esc(visit.lk === null ? '' : visit.lk) + '"></div>' +
+      '      <div class="field"><label for="s-suhu">Suhu (C)</label><input id="s-suhu" name="suhu" type="number" min="30" max="45" step="0.1" value="' + esc(visit.suhu === null ? '' : visit.suhu) + '"></div>' +
+      '    </div>' +
+      '  </fieldset>' +
+      '  <fieldset>' +
+      '    <legend>SOAP keperawatan</legend>' +
+      '    <div class="field"><label for="s-subj">S: keluhan dan cerita orang tua</label><textarea id="s-subj" name="subjektif" maxlength="1200" placeholder="Contoh: bayi rewel sejak malam, susah tidur.">' + esc(visit.subjektif) + '</textarea></div>' +
+      '    <div class="field"><label for="s-obj">O: temuan pemeriksaan</label><textarea id="s-obj" name="objektif" maxlength="1200" placeholder="Contoh: kulit lembap, tidak ada ruam, ubun-ubun datar.">' + esc(visit.objektif) + '</textarea></div>' +
+      '    <div class="field"><label for="s-assess">A: penilaian</label><textarea id="s-assess" name="assessment" maxlength="1200" placeholder="Contoh: kondisi baik, bayi tenang setelah pijat.">' + esc(visit.assessment) + '</textarea></div>' +
+      '    <div class="field"><label for="s-plan">P: rencana dan saran</label><textarea id="s-plan" name="plan" maxlength="1200" placeholder="Contoh: lanjut pijat 2 minggu lagi, jaga suhu ruang.">' + esc(visit.plan) + '</textarea></div>' +
+      '  </fieldset>' +
+      '  <fieldset>' +
+      '    <legend>Catatan treatment</legend>' +
+      '    <div class="field"><label for="s-treat">Tindakan yang dilakukan</label><textarea id="s-treat" name="treatment" maxlength="1200" placeholder="Contoh: baby spa 20 menit, pijat perut 5 menit, berenang 10 menit.">' + esc(visit.treatment) + '</textarea></div>' +
+      '  </fieldset>' +
+      '  <fieldset>' +
+      '    <legend>Bahan terpakai</legend>' +
+      '    <p class="hint" style="margin:-4px 0 10px">Stok berkurang saat catatan disimpan. Kosongkan bila tidak ada bahan terpakai.</p>' +
+      '    <div id="usage-rows">' + usageRows + '</div>' +
+      '    <button type="button" class="btn btn-secondary btn-sm" data-act="add-usage">Tambah bahan</button>' +
+      '  </fieldset>' +
+      '  <div class="dialog-actions">' +
+      '    <button type="button" class="btn btn-secondary" data-act="close-dialog">Batal</button>' +
+      '    <button type="submit" class="btn">Simpan catatan</button>' +
+      '  </div>' +
+      '</form>'
+    );
+  }
+
+  function usageRowHtml(stokId, jumlah) {
+    var options = state.snap.stock
+      .map(function (s) {
+        return '<option value="' + esc(s.id) + '"' + (String(stokId) === String(s.id) ? ' selected' : '') + '>' +
+          esc(s.nama) + ' · sisa ' + s.jumlah + ' ' + esc(s.satuan) + '</option>';
+      })
+      .join('');
+    return (
+      '<div class="usage-row" data-usage-row>' +
+      '  <div class="field" style="margin:0"><label>Bahan</label><select data-usage="stok">' + options + '</select></div>' +
+      '  <div class="field" style="margin:0"><label>Jumlah</label><input data-usage="jumlah" type="number" min="0" step="1" value="' + esc(jumlah || '') + '"></div>' +
+      '  <button type="button" class="btn btn-danger btn-sm" data-act="remove-usage" aria-label="Hapus baris bahan">Hapus</button>' +
+      '</div>'
+    );
+  }
+
+  function paymentDialog(id) {
+    var visit = visitById(id);
+    if (!visit) return;
+    var p = patientById(visit.pasienId) || {};
+    var svc = serviceById(visit.layananId) || {};
+    openDialog(
+      'Catat pembayaran',
+      '<div class="notice">' + esc(p.nama || '') + ' · ' + esc(svc.nama || '') + ' · ' + esc(fmtLong(visit.tanggal)) + '</div>' +
+      '<form data-form="payment" novalidate data-id="' + esc(visit.id) + '">' +
+      '  <div class="form-error" role="alert" hidden data-error="payment"></div>' +
+      '  <div class="field-row">' +
+      '    <div class="field"><label for="pay-price">Harga layanan</label><input id="pay-price" name="harga" type="number" value="' + esc(visit.harga) + '" readonly></div>' +
+      '    <div class="field"><label for="pay-discount">Diskon</label><input id="pay-discount" name="diskon" type="number" min="0" max="' + esc(visit.harga) + '" step="1000" value="' + esc(visit.diskon) + '" data-role="discount"></div>' +
+      '    <div class="field"><label for="pay-method">Metode</label><select id="pay-method" name="metode" required>' +
+      '      <option value="Tunai">Tunai</option>' +
+      '      <option value="Transfer">Transfer</option>' +
+      '      <option value="QRIS">QRIS</option>' +
+      '    </select></div>' +
+      '  </div>' +
+      '  <div class="total-line"><span>Total dibayar</span><strong data-role="total">' + rp(visit.total) + '</strong></div>' +
+      '  <div class="dialog-actions">' +
+      '    <button type="button" class="btn btn-secondary" data-act="close-dialog">Batal</button>' +
+      '    <button type="submit" class="btn">Tandai lunas</button>' +
+      '  </div>' +
+      '</form>'
+    );
+
+    var discount = document.getElementById('pay-discount');
+    if (discount) {
+      discount.addEventListener('input', function () {
+        var total = Math.max(0, Number(visit.harga || 0) - Number(discount.value || 0));
+        var node = el.dialogBody.querySelector('[data-role="total"]');
+        if (node) node.textContent = rp(total);
+      });
+    }
+  }
+
+  function stockDialog(id) {
+    var s = id ? stockById(id) : null;
+    openDialog(
+      s ? 'Ubah bahan' : 'Bahan baru',
+      '<form data-form="stock" novalidate data-id="' + esc(s ? s.id : '') + '">' +
+      '  <div class="form-error" role="alert" hidden data-error="stock"></div>' +
+      '  <div class="field"><label for="st-name">Nama bahan</label><input id="st-name" name="nama" maxlength="80" value="' + esc(s ? s.nama : '') + '" required autofocus></div>' +
+      '  <div class="field-row">' +
+      '    <div class="field"><label for="st-cat">Kategori</label><input id="st-cat" name="kategori" maxlength="40" value="' + esc(s ? s.kategori : 'Bahan') + '"></div>' +
+      '    <div class="field"><label for="st-unit">Satuan</label><input id="st-unit" name="satuan" maxlength="20" value="' + esc(s ? s.satuan : 'pcs') + '"></div>' +
+      '  </div>' +
+      '  <div class="field-row">' +
+      '    <div class="field"><label for="st-qty">Jumlah</label><input id="st-qty" name="jumlah" type="number" min="0" step="1" value="' + esc(s ? s.jumlah : 0) + '"></div>' +
+      '    <div class="field"><label for="st-min">Minimum</label><input id="st-min" name="minimum" type="number" min="0" step="1" value="' + esc(s ? s.minimum : 0) + '"></div>' +
+      '    <div class="field"><label for="st-price">Harga beli</label><input id="st-price" name="hargaBeli" type="number" min="0" step="500" value="' + esc(s ? s.hargaBeli : 0) + '"></div>' +
+      '  </div>' +
+      '  <div class="dialog-actions">' +
+      '    <button type="button" class="btn btn-secondary" data-act="close-dialog">Batal</button>' +
+      '    <button type="submit" class="btn">Simpan bahan</button>' +
+      '  </div>' +
+      '</form>'
+    );
+  }
+
+  function adjustDialog(id) {
+    var s = stockById(id);
+    if (!s) return;
+    openDialog(
+      'Sesuaikan stok',
+      '<div class="notice">' + esc(s.nama) + ': sisa ' + s.jumlah + ' ' + esc(s.satuan) + '.</div>' +
+      '<form data-form="adjust" novalidate data-id="' + esc(s.id) + '">' +
+      '  <div class="form-error" role="alert" hidden data-error="adjust"></div>' +
+      '  <div class="field"><label for="adj-delta">Perubahan</label><input id="adj-delta" name="delta" type="number" step="1" required placeholder="Contoh: 12 untuk barang masuk, -3 untuk koreksi"><p class="hint">Angka positif menambah stok, negatif mengurangi.</p></div>' +
+      '  <div class="field"><label for="adj-note">Alasan</label><input id="adj-note" name="note" maxlength="200" required placeholder="Contoh: pembelian dari supplier"></div>' +
+      '  <div class="dialog-actions">' +
+      '    <button type="button" class="btn btn-secondary" data-act="close-dialog">Batal</button>' +
+      '    <button type="submit" class="btn">Simpan penyesuaian</button>' +
+      '  </div>' +
+      '</form>'
+    );
+  }
+
+  function serviceDialog(id) {
+    var s = id ? serviceById(id) : null;
+    openDialog(
+      s ? 'Ubah layanan' : 'Layanan baru',
+      '<form data-form="service" novalidate data-id="' + esc(s ? s.id : '') + '">' +
+      '  <div class="form-error" role="alert" hidden data-error="service"></div>' +
+      '  <div class="field"><label for="sv-name">Nama layanan</label><input id="sv-name" name="nama" maxlength="80" value="' + esc(s ? s.nama : '') + '" required autofocus></div>' +
+      '  <div class="field-row">' +
+      '    <div class="field"><label for="sv-dur">Durasi (menit)</label><input id="sv-dur" name="durasi" type="number" min="15" max="240" step="5" value="' + esc(s ? s.durasi : 60) + '" required></div>' +
+      '    <div class="field"><label for="sv-price">Harga</label><input id="sv-price" name="harga" type="number" min="0" step="1000" value="' + esc(s ? s.harga : 0) + '" required></div>' +
+      '  </div>' +
+      '  <div class="field"><label for="sv-active">Status</label><select id="sv-active" name="aktif"><option value="1"' + (!s || s.aktif ? ' selected' : '') + '>Aktif dan bisa dibooking</option><option value="0"' + (s && !s.aktif ? ' selected' : '') + '>Nonaktif</option></select></div>' +
+      '  <div class="dialog-actions">' +
+      '    <button type="button" class="btn btn-secondary" data-act="close-dialog">Batal</button>' +
+      '    <button type="submit" class="btn">Simpan layanan</button>' +
+      '  </div>' +
+      '</form>'
+    );
+  }
+
+  function staffDialog(id) {
+    var staff = (state.snap.staff || []).filter(function (u) {
+      return String(u.id) === String(id);
+    })[0];
+    openDialog(
+      staff ? 'Ubah staf' : 'Tambah staf',
+      '<form data-form="staff" novalidate data-id="' + esc(staff ? staff.id : '') + '">' +
+      '  <div class="form-error" role="alert" hidden data-error="staff"></div>' +
+      '  <div class="field"><label for="sf-name">Nama</label><input id="sf-name" name="nama" maxlength="60" value="' + esc(staff ? staff.nama : '') + '" required autofocus></div>' +
+      '  <div class="field"><label for="sf-role">Peran</label><select id="sf-role" name="peran"><option value="admin"' + (!staff || staff.peran === 'admin' ? ' selected' : '') + '>Admin</option><option value="owner"' + (staff && staff.peran === 'owner' ? ' selected' : '') + '>Pemilik</option></select></div>' +
+      '  <div class="field"><label for="sf-pin">PIN</label><input id="sf-pin" name="pin" type="password" inputmode="numeric" minlength="6" maxlength="12" autocomplete="new-password" ' + (staff ? '' : 'required') + '><p class="hint">' + (staff ? 'Kosongkan bila PIN tidak diubah.' : 'Minimal 6 angka.') + '</p></div>' +
+      (staff
+        ? '<div class="field"><label for="sf-active">Status akun</label><select id="sf-active" name="aktif"><option value="1"' + (staff.aktif ? ' selected' : '') + '>Aktif</option><option value="0"' + (!staff.aktif ? ' selected' : '') + '>Nonaktif</option></select></div>'
+        : '') +
+      '  <div class="dialog-actions">' +
+      '    <button type="button" class="btn btn-secondary" data-act="close-dialog">Batal</button>' +
+      '    <button type="submit" class="btn">Simpan staf</button>' +
+      '  </div>' +
+      '</form>'
+    );
+  }
+
+  /* ------------------------------------------------------------ */
+  /* Form handling                                                 */
+  /* ------------------------------------------------------------ */
+
+  function data(form) {
+    var out = {};
+    new FormData(form).forEach(function (value, key) {
+      out[key] = typeof value === 'string' ? value.trim() : value;
+    });
+    return out;
+  }
+
+  function submitButton(form) {
+    return form.querySelector('button[type="submit"]');
+  }
+
+  function finishSave(form, message) {
+    closeDialog();
+    toast(message);
+    return loadSnapshot().then(renderApp);
+  }
+
+  function onLogin(form) {
+    var values = data(form);
+    var button = submitButton(form);
+    dialogError('login', '');
+    return withBusy(button, function () {
+      return call('login', { pin: values.pin }).then(function (res) {
+        state.token = res.token;
+        state.user = res.user;
+        try { sessionStorage.setItem('bs_token', res.token); } catch (e) {}
+        return loadSnapshot();
+      }).then(function () {
+        state.view = 'today';
+        state.query = '';
+        renderApp();
+        toast('Selamat datang, ' + state.user.nama + '.');
+      });
+    }).catch(function (err) {
+      var node = form.querySelector('[data-error="login"]');
+      node.textContent = err.message;
+      node.hidden = false;
+      node.scrollIntoView({ block: 'nearest' });
+    });
+  }
+
+  function onSetup(form) {
+    var values = data(form);
+    var button = submitButton(form);
+    return withBusy(button, function () {
+      return call('setup', {
+        clinic: values.clinic,
+        ownerName: values.ownerName,
+        phone: values.phone,
+        address: values.address,
+        ownerPin: values.ownerPin,
+        adminPin: values.adminPin,
+      }).then(function (res) {
+        state.token = res.token;
+        state.user = res.user;
+        try { sessionStorage.setItem('bs_token', res.token); } catch (e) {}
+        return loadSnapshot();
+      }).then(function () {
+        renderApp();
+        toast('Klinik siap dipakai.');
+      });
+    }).catch(function (err) {
+      var node = form.querySelector('[data-error="setup"]');
+      node.textContent = err.message;
+      node.hidden = false;
+    });
+  }
+
+  function onBooking(form) {
+    var values = data(form);
+    var id = form.getAttribute('data-id');
+    var button = submitButton(form);
+    dialogError('booking', '');
+
+    var newPatient = null;
+    if (values.np_nama) {
+      if (!values.np_lahir || !values.np_ortu) {
+        dialogError('booking', 'Lengkapi nama, tanggal lahir, dan nama orang tua pasien baru.');
+        return;
+      }
+      newPatient = {
+        id: null,
+        nama: values.np_nama,
+        lahir: values.np_lahir,
+        jk: values.np_jk || 'P',
+        ortu: values.np_ortu,
+        hubungan: values.np_hubungan || 'Ibu',
+        hp: values.np_hp || '',
+        alamat: '',
+        alergi: values.np_alergi || '',
+        catatan: '',
+      };
+    } else if (!values.pasienId) {
+      dialogError('booking', 'Pilih pasien atau isi data pasien baru.');
+      return;
+    }
+
+    return withBusy(button, function () {
+      var prepare = newPatient
+        ? call('savePatient', { patient: newPatient }).then(function (res) {
+            return res && res.id ? res.id : null;
+          })
+        : Promise.resolve(values.pasienId);
+      return prepare.then(function (pasienId) {
+        if (!pasienId) throw new Error('Pasien gagal dibuat.');
+        return call('saveBooking', {
+          booking: {
+            id: id || null,
+            pasienId: pasienId,
+            layananId: values.layananId,
+            tanggal: values.tanggal,
+            jam: values.jam,
+            durasi: values.durasi,
+            terapis: values.terapis,
+            harga: values.harga,
+            keluhan: values.keluhan,
+          },
+        });
+      });
+    }).then(function () {
+      closeDialog();
+      toast(newPatient ? 'Pasien dan booking tersimpan.' : id ? 'Booking diperbarui.' : 'Booking tersimpan.');
+      return loadSnapshot().then(renderApp);
+    }).catch(function (err) {
+      dialogError('booking', err.message);
+    });
+  }
+
+  function onPatient(form) {
+    var values = data(form);
+    var id = form.getAttribute('data-id');
+    var button = submitButton(form);
+    dialogError('patient', '');
+    return withBusy(button, function () {
+      return call('savePatient', {
+        patient: {
+          id: id || null,
+          nama: values.nama,
+          lahir: values.lahir,
+          jk: values.jk,
+          ortu: values.ortu,
+          hubungan: values.hubungan,
+          hp: values.hp,
+          alamat: values.alamat,
+          alergi: values.alergi,
+          catatan: values.catatan,
+        },
+      });
+    }).then(function () {
+      closeDialog();
+      toast(id ? 'Data pasien diperbarui.' : 'Pasien ditambahkan.');
+      return loadSnapshot().then(renderApp);
+    }).catch(function (err) {
+      dialogError('patient', err.message);
+    });
+  }
+
+  function onSoap(form) {
+    var values = data(form);
+    var id = form.getAttribute('data-id');
+    var button = submitButton(form);
+    var usage = [];
+    el.dialogBody.querySelectorAll('[data-usage-row]').forEach(function (row) {
+      var stokId = row.querySelector('[data-usage="stok"]').value;
+      var jumlah = row.querySelector('[data-usage="jumlah"]').value;
+      if (stokId && Number(jumlah) > 0) usage.push({ stokId: stokId, jumlah: jumlah });
+    });
+    dialogError('soap', '');
+    return withBusy(button, function () {
+      return call('saveSoap', { id: id, soap: Object.assign({}, values, { pemakaian: usage }) });
+    }).then(function () {
+      return finishSave(form, 'Catatan sesi tersimpan.');
+    }).catch(function (err) {
+      dialogError('soap', err.message);
+    });
+  }
+
+  function onPayment(form) {
+    var values = data(form);
+    var id = form.getAttribute('data-id');
+    var button = submitButton(form);
+    dialogError('payment', '');
+    return withBusy(button, function () {
+      return call('recordPayment', { id: id, diskon: values.diskon, metode: values.metode });
+    }).then(function () {
+      return finishSave(form, 'Pembayaran tercatat lunas.');
+    }).catch(function (err) {
+      dialogError('payment', err.message);
+    });
+  }
+
+  function onStock(form) {
+    var values = data(form);
+    var id = form.getAttribute('data-id');
+    var button = submitButton(form);
+    dialogError('stock', '');
+    return withBusy(button, function () {
+      return call('saveStockItem', {
+        item: {
+          id: id || null,
+          nama: values.nama,
+          kategori: values.kategori,
+          satuan: values.satuan,
+          jumlah: values.jumlah,
+          minimum: values.minimum,
+          hargaBeli: values.hargaBeli,
+        },
+      });
+    }).then(function () {
+      return finishSave(form, 'Bahan tersimpan.');
+    }).catch(function (err) {
+      dialogError('stock', err.message);
+    });
+  }
+
+  function onAdjust(form) {
+    var values = data(form);
+    var id = form.getAttribute('data-id');
+    var button = submitButton(form);
+    dialogError('adjust', '');
+    return withBusy(button, function () {
+      return call('adjustStock', { id: id, delta: values.delta, note: values.note });
+    }).then(function () {
+      return finishSave(form, 'Stok disesuaikan.');
+    }).catch(function (err) {
+      dialogError('adjust', err.message);
+    });
+  }
+
+  function onService(form) {
+    var values = data(form);
+    var id = form.getAttribute('data-id');
+    var button = submitButton(form);
+    dialogError('service', '');
+    return withBusy(button, function () {
+      return call('saveService', {
+        service: {
+          id: id || null,
+          nama: values.nama,
+          durasi: values.durasi,
+          harga: values.harga,
+          aktif: values.aktif === '1',
+        },
+      });
+    }).then(function () {
+      return finishSave(form, 'Layanan tersimpan.');
+    }).catch(function (err) {
+      dialogError('service', err.message);
+    });
+  }
+
+  function onStaff(form) {
+    var values = data(form);
+    var id = form.getAttribute('data-id');
+    var button = submitButton(form);
+    dialogError('staff', '');
+    return withBusy(button, function () {
+      return call('saveStaff', {
+        staff: {
+          id: id || null,
+          nama: values.nama,
+          peran: values.peran,
+          pin: values.pin,
+          aktif: values.aktif === undefined ? true : values.aktif === '1',
+        },
+      });
+    }).then(function () {
+      return finishSave(form, id ? 'Data staf diperbarui.' : 'Staf ditambahkan.');
+    }).catch(function (err) {
+      dialogError('staff', err.message);
+    });
+  }
+
+  function onPin(form) {
+    var values = data(form);
+    var button = submitButton(form);
+    dialogError('pin', '');
+    return withBusy(button, function () {
+      return call('changePin', { current: values.current, next: values.next });
+    }).then(function () {
+      form.reset();
+      toast('PIN diperbarui.');
+    }).catch(function (err) {
+      var node = form.querySelector('[data-error="pin"]');
+      node.textContent = err.message;
+      node.hidden = false;
+    });
+  }
+
+  function onClinic(form) {
+    var values = data(form);
+    var button = submitButton(form);
+    dialogError('clinic', '');
+    return withBusy(button, function () {
+      return call('saveClinic', { clinic: values });
+    }).then(function () {
+      toast('Data klinik tersimpan.');
+      return loadSnapshot().then(renderApp);
+    }).catch(function (err) {
+      var node = form.querySelector('[data-error="clinic"]');
+      node.textContent = err.message;
+      node.hidden = false;
+    });
+  }
+
+  /* ------------------------------------------------------------ */
+  /* Events                                                        */
+  /* ------------------------------------------------------------ */
+
+  document.addEventListener('submit', function (event) {
+    var form = event.target.closest('form[data-form]');
+    if (!form) return;
+    event.preventDefault();
+    var kind = form.getAttribute('data-form');
+    if (kind === 'login') onLogin(form);
+    else if (kind === 'setup') onSetup(form);
+    else if (kind === 'booking') onBooking(form);
+    else if (kind === 'patient') onPatient(form);
+    else if (kind === 'soap') onSoap(form);
+    else if (kind === 'payment') onPayment(form);
+    else if (kind === 'stock') onStock(form);
+    else if (kind === 'adjust') onAdjust(form);
+    else if (kind === 'service') onService(form);
+    else if (kind === 'staff') onStaff(form);
+    else if (kind === 'pin') onPin(form);
+    else if (kind === 'clinic') onClinic(form);
+  });
+
+  document.addEventListener('click', function (event) {
+    var trigger = event.target.closest('[data-act]');
+    if (!trigger) return;
+    var act = trigger.getAttribute('data-act');
+    var id = trigger.getAttribute('data-id');
+
+    if (act === 'nav') {
+      state.view = trigger.getAttribute('data-view');
+      if (state.view !== 'patients') state.query = '';
+      renderApp();
+      var main = document.getElementById('main');
+      if (main) main.focus();
+      return;
+    }
+    if (act === 'logout') {
+      var token = state.token;
+      state.token = null;
+      state.user = null;
+      state.snap = null;
+      try { sessionStorage.removeItem('bs_token'); } catch (e) {}
+      if (token) call('logout', { token: token }).catch(function () {});
+      renderAuth('Anda sudah keluar.');
+      return;
+    }
+    if (act === 'open-account') {
+      state.view = 'account';
+      renderApp();
+      return;
+    }
+    if (act === 'open-booking') return bookingDialog(id);
+    if (act === 'booking-new-patient') {
+      var wrap = document.getElementById('b-new-patient');
+      if (wrap) {
+        wrap.hidden = false;
+        var first = wrap.querySelector('input');
+        if (first) first.focus();
+      }
+      return;
+    }
+    if (act === 'booking-cancel-new-patient') {
+      var wrap2 = document.getElementById('b-new-patient');
+      if (wrap2) {
+        wrap2.hidden = true;
+        wrap2.querySelectorAll('input').forEach(function (i) { i.value = ''; });
+        var sel = document.getElementById('b-patient');
+        if (sel) sel.focus();
+      }
+      return;
+    }
+    if (act === 'open-patient') return patientDialog(id);
+    if (act === 'view-patient') return patientHistoryDialog(id);
+    if (act === 'open-soap') return soapDialog(id);
+    if (act === 'open-payment') return paymentDialog(id);
+    if (act === 'open-stock') return stockDialog(id);
+    if (act === 'open-adjust') return adjustDialog(id);
+    if (act === 'open-service') return serviceDialog(id);
+    if (act === 'open-staff') return staffDialog(id);
+    if (act === 'close-dialog') return closeDialog();
+    if (act === 'pick-date') {
+      state.date = trigger.getAttribute('data-date');
+      renderApp();
+      return;
+    }
+    if (act === 'month-shift') {
+      var delta = Number(trigger.getAttribute('data-delta'));
+      state.month = shiftMonth(state.month, delta);
+      renderApp();
+      return;
+    }
+    if (act === 'add-usage') {
+      var holder = document.getElementById('usage-rows');
+      if (holder) holder.insertAdjacentHTML('beforeend', usageRowHtml('', ''));
+      return;
+    }
+    if (act === 'remove-usage') {
+      var row = trigger.closest('[data-usage-row]');
+      if (row) row.parentNode.removeChild(row);
+      return;
+    }
+    if (act === 'set-status') {
+      var status = trigger.getAttribute('data-status');
+      if (status === 'batal' && !window.confirm('Batalkan kunjungan ini? Tindakan ini tercatat.')) return;
+      trigger.disabled = true;
+      call('setBookingStatus', { id: id, status: status })
+        .then(function () {
+          toast(
+            status === 'hadir' ? 'Ditandai sudah datang.' :
+            status === 'selesai' ? 'Kunjungan selesai.' :
+            'Kunjungan dibatalkan.'
+          );
+          return loadSnapshot().then(renderApp);
+        })
+        .catch(function (err) {
+          trigger.disabled = false;
+          handleError(err);
+        });
+      return;
+    }
+  });
+
+  el.dialog.addEventListener('click', function (event) {
+    if (event.target === el.dialog) closeDialog();
+  });
+
+  function shiftMonth(key, delta) {
+    var parts = String(key || monthKey(todayISO())).split('-');
+    var date = new Date(Number(parts[0]), Number(parts[1]) - 1 + delta, 1);
+    return date.getFullYear() + '-' + ('0' + (date.getMonth() + 1)).slice(-2);
+  }
+
+  /* ------------------------------------------------------------ */
+  /* Start                                                         */
+  /* ------------------------------------------------------------ */
+
+  boot();
+})();
+</script>

@@ -1,0 +1,1457 @@
+<script>
+(function () {
+  'use strict';
+
+  /* ======================================================================
+   * STATE
+   * ==================================================================== */
+  var state = {
+    token: '',
+    user: null,
+    snap: null,      // hasil ops.bootstrap
+    config: null,    // hasil public.bootstrap
+    services: [],    // layanan aktif untuk katalog publik
+    timeSlots: [],
+    businessName: 'Nakes Up Klinik',
+    adminWa: '',
+    loyaltyTarget: 5,
+    activeVisit: null,
+    serviceFilter: 'Semua',
+  };
+
+  var TOKEN_KEY = 'bs_token';
+
+  /* ======================================================================
+   * HELPERS
+   * ==================================================================== */
+  function $(id) { return document.getElementById(id); }
+
+  function rpc(action, payload) {
+    return new Promise(function (resolve, reject) {
+      if (!window.google || !google.script || !google.script.run) {
+        reject(new Error('google.script.run tidak tersedia.'));
+        return;
+      }
+      var body = payload || {};
+      if (state.token && body.token === undefined) body.token = state.token;
+      google.script.run
+        .withSuccessHandler(function (res) {
+          if (res && res.ok) {
+            resolve(res.data);
+          } else {
+            var err = new Error((res && res.error) || 'Permintaan gagal.');
+            err.code = res && res.code;
+            reject(err);
+          }
+        })
+        .withFailureHandler(function (err) {
+          reject(err instanceof Error ? err : new Error(String(err && err.message || err)));
+        })
+        .rpc(action, body);
+    });
+  }
+
+  function getTodayISO() {
+    var now = new Date();
+    var offset = now.getTimezoneOffset() * 60000;
+    return new Date(now.getTime() - offset).toISOString().split('T')[0];
+  }
+
+  function formatRupiah(num) {
+    return 'Rp' + Number(num || 0).toLocaleString('id-ID');
+  }
+
+  function formatAge(tglLahir) {
+    var d = new Date(tglLahir);
+    if (isNaN(d.getTime())) return '-';
+    var now = new Date();
+    var months = (now.getFullYear() - d.getFullYear()) * 12 + (now.getMonth() - d.getMonth());
+    if (now.getDate() < d.getDate()) months--;
+    if (months < 0) return '-';
+    if (months < 1) return 'Baru lahir';
+    if (months < 24) return months + ' bln';
+    return Math.floor(months / 12) + ' thn ' + (months % 12 ? (months % 12) + ' bln' : '');
+  }
+
+  function normalizePhone(phone) {
+    var d = String(phone || '').replace(/\D/g, '');
+    if (d.startsWith('0')) d = '62' + d.slice(1);
+    else if (d.startsWith('8')) d = '62' + d;
+    return d;
+  }
+
+  function escapeHtml(str) {
+    return String(str == null ? '' : str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+
+  function showToast(msg, isError) {
+    var box = $('toastBox');
+    box.textContent = msg;
+    box.className = 'fixed bottom-4 right-4 z-50 max-w-sm rounded-xl px-4 py-3 text-xs font-semibold shadow-lg transition-all ' +
+      (isError ? 'bg-rose-600 text-white' : 'bg-slate-900 text-white');
+    box.classList.remove('hidden');
+    clearTimeout(window._toastTimer);
+    window._toastTimer = setTimeout(function () { box.classList.add('hidden'); }, 3200);
+  }
+
+  window.openModal = function (id) {
+    var m = $(id);
+    m.classList.remove('hidden');
+    m.classList.add('flex');
+    m.setAttribute('role', 'dialog');
+    m.setAttribute('aria-modal', 'true');
+    var first = m.querySelector('input, select, textarea, button');
+    if (first) first.focus();
+  };
+
+  window.closeModal = function (id) {
+    var m = $(id);
+    m.classList.add('hidden');
+    m.classList.remove('flex');
+    m.removeAttribute('role');
+    m.removeAttribute('aria-modal');
+  };
+
+  // Esc menutup modal yang sedang terbuka
+  document.addEventListener('keydown', function (e) {
+    if (e.key !== 'Escape') return;
+    ['ermModal', 'cashierModal', 'quickModal'].forEach(function (id) {
+      var m = $(id);
+      if (m && !m.classList.contains('hidden')) closeModal(id);
+    });
+  });
+
+  function isAdmin() {
+    var peran = String((state.user && state.user.peran) || '').toLowerCase();
+    return peran === 'admin' || peran === 'owner';
+  }
+
+  function patientById(id) {
+    if (!state.snap) return null;
+    return state.snap.pasien.filter(function (p) { return p.id === id; })[0] || null;
+  }
+
+  function layananById(id) {
+    if (!state.snap) return null;
+    return state.snap.layanan.filter(function (l) { return l.id === id; })[0] || null;
+  }
+
+  function visitById(id) {
+    if (!state.snap) return null;
+    return state.snap.kunjungan.filter(function (k) { return k.id === id; })[0] || null;
+  }
+
+  function syncToken() {
+    try {
+      state.token = sessionStorage.getItem(TOKEN_KEY) || '';
+    } catch (e) {
+      state.token = '';
+    }
+  }
+
+  function storeToken(token) {
+    state.token = token || '';
+    try {
+      if (token) sessionStorage.setItem(TOKEN_KEY, token);
+      else sessionStorage.removeItem(TOKEN_KEY);
+    } catch (e) { /* storage bisa diblokir di sandbox */ }
+  }
+
+  /* ======================================================================
+   * BOOT: katalog publik
+   * ==================================================================== */
+  function bootPublic() {
+    return rpc('public.bootstrap').then(function (data) {
+      state.config = data.config || {};
+      state.businessName = state.config.businessName || 'Nakes Up Klinik';
+      state.adminWa = state.config.adminWa || '';
+      state.loyaltyTarget = Number(state.config.loyaltyTarget || 5);
+      state.timeSlots = state.config.timeSlots || [];
+      state.services = data.layanan || [];
+      if (!state.services.some(function (s) { return s.kategori === state.serviceFilter; })) {
+        state.serviceFilter = 'Semua';
+      }
+      $('navBrandName').textContent = state.businessName;
+      renderServices();
+      loadAvailableSlots();
+    }).catch(function (err) {
+      showToast('Gagal memuat katalog: ' + err.message, true);
+    });
+  }
+
+  window.addEventListener('DOMContentLoaded', function () {
+    var today = getTodayISO();
+    var dateInput = $('bookingDate');
+    dateInput.min = today;
+    dateInput.value = today;
+    $('filterDate').value = today;
+
+    bootPublic();
+
+    syncToken();
+    if (state.token) {
+      rpc('ops.bootstrap').then(function (data) {
+        state.user = data.user;
+        state.snap = data;
+        enterDashboard();
+      }).catch(function () {
+        storeToken('');
+      });
+    }
+  });
+
+  /* ======================================================================
+   * VIEW SWITCH
+   * ==================================================================== */
+  window.switchView = function (view) {
+    ['public', 'admin'].forEach(function (v) {
+      $(v + 'View').classList.toggle('hidden', v !== view);
+      var btn = $('tab' + v.charAt(0).toUpperCase() + v.slice(1) + 'Btn');
+      if (btn) {
+        if (v === view) {
+          btn.className = 'rounded-lg bg-white px-3 py-1.5 text-xs font-semibold text-sky-700 shadow-sm transition';
+        } else {
+          btn.className = 'rounded-lg px-3 py-1.5 text-xs font-semibold text-slate-600 transition hover:text-slate-900';
+        }
+      }
+    });
+  };
+
+  window.scrollToBooking = function () {
+    $('bookingSection').scrollIntoView({ behavior: 'smooth' });
+  };
+
+  /* ======================================================================
+   * PUBLIK: KATALOG, SLOT, BOOKING
+   * ==================================================================== */
+  var CATEGORY_META = {
+    'Paket Spa Baby': { icon: '01', bar: 'from-sky-400 to-cyan-400', iconBg: 'bg-sky-50 text-sky-600', text: 'text-sky-700', chip: 'bg-sky-50 text-sky-700' },
+    'Usia 0–12 Bln': { icon: '02', bar: 'from-cyan-400 to-teal-400', iconBg: 'bg-cyan-50 text-cyan-700', text: 'text-cyan-700', chip: 'bg-cyan-50 text-cyan-700' },
+    'Usia 12–24 Bln': { icon: '03', bar: 'from-amber-400 to-orange-400', iconBg: 'bg-amber-50 text-amber-700', text: 'text-amber-700', chip: 'bg-amber-50 text-amber-700' },
+    'Usia > 24 Bln': { icon: '04', bar: 'from-rose-400 to-pink-400', iconBg: 'bg-rose-50 text-rose-600', text: 'text-rose-600', chip: 'bg-rose-50 text-rose-600' },
+    'Babycare Lainnya': { icon: '05', bar: 'from-emerald-400 to-teal-400', iconBg: 'bg-emerald-50 text-emerald-700', text: 'text-emerald-700', chip: 'bg-emerald-50 text-emerald-700' },
+    'Mom Care': { icon: '06', bar: 'from-violet-400 to-fuchsia-400', iconBg: 'bg-violet-50 text-violet-700', text: 'text-violet-700', chip: 'bg-violet-50 text-violet-700' },
+  };
+
+  function categoryMeta(kategori) {
+    return CATEGORY_META[kategori] || { icon: '00', bar: 'from-slate-300 to-slate-400', iconBg: 'bg-slate-50 text-slate-600', text: 'text-slate-600', chip: 'bg-slate-100 text-slate-600' };
+  }
+
+  function renderServices() {
+    var selectEl = $('serviceId');
+    selectEl.innerHTML = state.services.map(function (svc) {
+      return '<option value="' + escapeHtml(svc.id) + '">' + escapeHtml(svc.nama) + ' (' + formatRupiah(svc.harga) + ')</option>';
+    }).join('');
+    renderServiceFilters();
+    renderServiceCards();
+  }
+
+  function renderServiceFilters() {
+    var current = state.serviceFilter || 'Semua';
+    var counts = {};
+    state.services.forEach(function (svc) {
+      counts[svc.kategori] = (counts[svc.kategori] || 0) + 1;
+    });
+
+    var chips = [{ label: 'Semua', count: state.services.length }].concat(Object.keys(counts).map(function (k) {
+      return { label: k, count: counts[k] };
+    }));
+
+    $('serviceFilters').innerHTML = chips.map(function (chip) {
+      var active = chip.label === current;
+      return '<button type="button" onclick="setServiceFilter(\'' + escapeHtml(chip.label) + '\')" class="' +
+        (active
+          ? 'rounded-full bg-slate-900 px-3.5 py-1.5 text-[11px] font-semibold text-white shadow-sm'
+          : 'rounded-full bg-white px-3.5 py-1.5 text-[11px] font-semibold text-slate-600 ring-1 ring-slate-200 hover:bg-slate-50') +
+        ' whitespace-nowrap transition">' + escapeHtml(chip.label) +
+        ' <span class="' + (active ? 'text-white/70' : 'text-slate-500') + '">' + chip.count + '</span></button>';
+    }).join('');
+
+    var shown = state.services.filter(function (svc) {
+      return current === 'Semua' || svc.kategori === current;
+    }).length;
+    $('serviceCount').textContent = current === 'Semua'
+      ? state.services.length + ' layanan'
+      : shown + ' dari ' + state.services.length + ' layanan';
+  }
+
+  function renderServiceCards() {
+    var current = state.serviceFilter || 'Semua';
+    var list = state.services.filter(function (svc) {
+      return current === 'Semua' || svc.kategori === current;
+    });
+
+    // Kelompokkan per kategori, urutan mengikuti katalog
+    var groups = [];
+    list.forEach(function (svc) {
+      var group = groups.filter(function (g) { return g.kategori === svc.kategori; })[0];
+      if (!group) {
+        group = { kategori: svc.kategori, items: [] };
+        groups.push(group);
+      }
+      group.items.push(svc);
+    });
+
+    $('serviceList').innerHTML = groups.map(function (group) {
+      var meta = categoryMeta(group.kategori);
+      var cards = group.items.map(function (svc) {
+        var normal = Number(svc.harga_normal || 0);
+        var harga = Number(svc.harga || 0);
+        var promo = normal > harga && harga > 0;
+        var hemat = promo ? Math.round((normal - harga) / normal * 100) : 0;
+
+        return (
+          '<button type="button" data-id="' + escapeHtml(svc.id) + '" onclick="selectService(\'' + escapeHtml(svc.id) + '\')" class="service-card group relative flex w-full cursor-pointer flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white text-left transition hover:-translate-y-1 hover:border-sky-300 hover:shadow-lg hover:shadow-sky-100/60">' +
+            '<div class="h-1 w-full bg-gradient-to-r ' + meta.bar + '"></div>' +
+            '<span class="service-check absolute right-3 top-3.5 hidden h-6 w-6 items-center justify-center rounded-full bg-sky-600 text-[11px] font-bold text-white shadow-sm" aria-hidden="true">✓</span>' +
+            '<div class="flex flex-1 flex-col p-4">' +
+              '<div class="mb-2.5 flex items-start justify-between gap-2">' +
+                '<div class="flex h-9 w-9 items-center justify-center rounded-xl ' + meta.iconBg + ' font-mono text-[10px] font-bold">' + meta.icon + '</div>' +
+                (promo
+                  ? '<span class="rounded-full bg-rose-50 px-2 py-0.5 text-[10px] font-bold text-rose-600 ring-1 ring-rose-100">HEMAT ' + hemat + '%</span>'
+                  : '') +
+              '</div>' +
+              '<div class="mb-1 text-sm font-bold leading-snug text-slate-900">' + escapeHtml(svc.nama) + '</div>' +
+              '<p class="mb-3 line-clamp-2 text-xs leading-relaxed text-slate-500">' + escapeHtml(svc.keterangan) + '</p>' +
+              '<div class="mt-auto flex items-end justify-between border-t border-dashed border-slate-200 pt-2.5">' +
+                '<div>' +
+                  (promo ? '<div class="text-[10px] text-slate-500 line-through">' + formatRupiah(normal) + '</div>' : '') +
+                  '<div class="text-base font-bold text-slate-900">' + formatRupiah(harga) + '</div>' +
+                '</div>' +
+                '<div class="flex items-center gap-1 rounded-full bg-slate-50 px-2 py-1 text-[10px] font-semibold text-slate-500">' + escapeHtml(svc.durasi_menit) + ' mnt</div>' +
+              '</div>' +
+            '</div>' +
+          '</button>'
+        );
+      }).join('');
+
+      return (
+        '<section>' +
+          '<div class="mb-2.5 flex items-center gap-2.5">' +
+            '<div class="flex h-8 w-8 items-center justify-center rounded-lg ' + meta.iconBg + ' font-mono text-[10px] font-bold">' + meta.icon + '</div>' +
+            '<h3 class="text-sm font-bold text-slate-900">' + escapeHtml(group.kategori) + '</h3>' +
+            '<span class="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-500">' + group.items.length + ' paket</span>' +
+            '<div class="h-px flex-1 bg-gradient-to-r from-slate-200 to-transparent"></div>' +
+          '</div>' +
+          '<div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">' + cards + '</div>' +
+        '</section>'
+      );
+    }).join('');
+    syncCardHighlight();
+  }
+
+  window.setServiceFilter = function (kategori) {
+    state.serviceFilter = kategori;
+    renderServiceFilters();
+    renderServiceCards();
+  };
+
+  window.syncCardHighlight = function () {
+    var selectedId = $('serviceId').value;
+    document.querySelectorAll('.service-card').forEach(function (card) {
+      var active = card.getAttribute('data-id') === selectedId;
+      card.classList.toggle('border-slate-200', !active);
+      card.classList.toggle('border-sky-500', active);
+      card.classList.toggle('bg-sky-50/40', active);
+      card.classList.toggle('ring-2', active);
+      card.classList.toggle('ring-sky-500', active);
+      card.classList.toggle('shadow-md', active);
+      var check = card.querySelector('.service-check');
+      if (check) check.classList.toggle('hidden', !active);
+      if (check) check.classList.toggle('flex', active);
+    });
+  };
+
+  window.selectService = function (serviceId) {
+    $('serviceId').value = serviceId;
+    syncCardHighlight();
+    scrollToBooking();
+  };
+
+  window.toggleAddressField = function () {
+    var isHomecare = $('serviceMode').value === 'Homecare';
+    $('addressGroup').classList.toggle('hidden', !isHomecare);
+    $('address').required = isHomecare;
+  };
+
+  window.loadAvailableSlots = function () {
+    var dateStr = $('bookingDate').value;
+    $('selectedSlot').value = '';
+    var statusEl = $('slotStatusText');
+
+    if (!dateStr) {
+      renderSlots([]);
+      return;
+    }
+
+    statusEl.textContent = '(mengecek...)';
+    rpc('public.slots', { tanggal: dateStr }).then(function (data) {
+      statusEl.textContent = '';
+      renderSlots(data.bookedSlots || []);
+    }).catch(function (err) {
+      statusEl.textContent = '';
+      renderSlots([]);
+      showToast('Gagal cek slot: ' + err.message, true);
+    });
+  };
+
+  function renderSlots(bookedSlots) {
+    var container = $('slotContainer');
+    container.innerHTML = state.timeSlots.map(function (slot) {
+      var isBooked = bookedSlots.indexOf(slot) !== -1;
+      return (
+        '<button type="button" ' +
+          (isBooked
+            ? 'disabled class="cursor-not-allowed rounded-lg border border-slate-200 bg-slate-100 py-1.5 text-xs font-semibold text-slate-500 line-through"'
+            : 'onclick="pickSlot(this, \'' + escapeHtml(slot) + '\')" class="slot-btn rounded-lg border border-slate-300 bg-white py-1.5 text-xs font-semibold text-slate-700 hover:border-sky-500 hover:text-sky-600"') + '>' +
+          escapeHtml(slot) +
+        '</button>'
+      );
+    }).join('');
+  }
+
+  window.pickSlot = function (btn, slot) {
+    document.querySelectorAll('.slot-btn').forEach(function (el) {
+      el.className = 'slot-btn rounded-lg border border-slate-300 bg-white py-1.5 text-xs font-semibold text-slate-700 hover:border-sky-500 hover:text-sky-600';
+    });
+    btn.className = 'slot-btn rounded-lg border border-sky-600 bg-sky-600 py-1.5 text-xs font-semibold text-white';
+    $('selectedSlot').value = slot;
+  };
+
+  function showBookingAlert(msg, isError) {
+    var box = $('bookingAlert');
+    box.textContent = msg;
+    box.className = 'mb-4 rounded-xl p-3 text-xs font-medium ' + (isError ? 'bg-rose-50 text-rose-700 border border-rose-200' : 'bg-emerald-50 text-emerald-700');
+    box.classList.remove('hidden');
+  }
+
+  window.handleBookingSubmit = function (e) {
+    e.preventDefault();
+    $('bookingAlert').classList.add('hidden');
+    var slot = $('selectedSlot').value;
+    if (!slot) {
+      showBookingAlert('Silakan pilih salah satu slot jam yang tersedia terlebih dahulu.', true);
+      return;
+    }
+
+    var serviceId = $('serviceId').value;
+    var svc = state.services.filter(function (s) { return s.id === serviceId; })[0];
+    var dateStr = $('bookingDate').value;
+    var mode = $('serviceMode').value;
+    var parentName = $('parentName').value.trim();
+    var phone = $('phone').value.trim();
+    var babyName = $('babyName').value.trim();
+    var tglLahir = $('babyTglLahir').value;
+    var gender = $('babyGender').value;
+    var address = $('address').value.trim();
+    var notes = $('notes').value.trim();
+
+    var homecareNote = mode === 'Homecare' ? ('Homecare, ' + address + (notes ? ' • ' + notes : '')) : notes;
+
+    var btn = $('btnSubmitBooking');
+    btn.disabled = true;
+    btn.textContent = 'Menyimpan ke Google Sheets...';
+
+    rpc('public.book', {
+      tanggal: dateStr,
+      jam: slot,
+      layanan_id: serviceId,
+      nama_bayi: babyName,
+      nama_ortu: parentName,
+      no_hp: phone,
+      tgl_lahir: tglLahir,
+      jenis_kelamin: gender,
+      alamat: mode === 'Homecare' ? address : '-',
+      keluhan: homecareNote,
+      catatan: '',
+    }).then(function (data) {
+      btn.disabled = false;
+      btn.textContent = 'Kirim Booking Sekarang';
+
+      var kunjungan = data.kunjungan || {};
+      var pasien = data.pasien || {};
+      var waMsg = 'Halo ' + state.businessName + ', saya konfirmasi booking:\n' +
+        '• ID Booking: ' + (kunjungan.id || '-') + '\n' +
+        '• No. RM: ' + (pasien.id || '-') + '\n' +
+        '• Layanan: ' + (svc ? svc.nama : serviceId) + ' (' + mode + ')\n' +
+        '• Jadwal: ' + dateStr + ' jam ' + slot + '\n' +
+        '• Bayi: ' + babyName + ' - Bunda ' + parentName;
+
+      $('bookingForm').classList.add('hidden');
+      $('bookingSuccessDetail').innerHTML =
+        '<strong>ID Booking:</strong> ' + escapeHtml(kunjungan.id || '-') + ' • <strong>No. RM:</strong> ' + escapeHtml(pasien.id || '-') + '<br>' +
+        '<strong>Layanan:</strong> ' + escapeHtml(svc ? svc.nama : serviceId) + ' (' + formatRupiah(svc ? svc.harga : 0) + ')<br>' +
+        '<strong>Jadwal:</strong> ' + escapeHtml(dateStr) + ' jam ' + escapeHtml(slot);
+      $('btnConfirmWa').href = 'https://wa.me/' + (data.adminWa || state.adminWa) + '?text=' + encodeURIComponent(waMsg);
+      $('bookingSuccessBox').classList.remove('hidden');
+      showToast('Booking berhasil disimpan!');
+    }).catch(function (err) {
+      btn.disabled = false;
+      btn.textContent = 'Kirim Booking Sekarang';
+      showBookingAlert(err.message, true);
+      if (err.code === 'CONFLICT') loadAvailableSlots();
+    });
+  };
+
+  window.resetBookingForm = function () {
+    $('bookingForm').reset();
+    $('bookingDate').value = getTodayISO();
+    toggleAddressField();
+    syncCardHighlight();
+    $('bookingSuccessBox').classList.add('hidden');
+    $('bookingForm').classList.remove('hidden');
+    loadAvailableSlots();
+  };
+
+  /* ======================================================================
+   * PANEL ADMIN: LOGIN / LOGOUT
+   * ==================================================================== */
+  window.handleAdminLogin = function (e) {
+    e.preventDefault();
+    var pin = $('adminPinInput').value.trim();
+    var errBox = $('adminLoginAlert');
+    errBox.classList.add('hidden');
+
+    var btn = $('btnAdminLogin');
+    btn.disabled = true;
+    btn.textContent = 'Memeriksa PIN...';
+
+    rpc('auth.login', { pin: pin }).then(function (data) {
+      btn.disabled = false;
+      btn.textContent = 'Masuk Sistem E-RM';
+      storeToken(data.token);
+      state.user = data.user;
+      return rpc('ops.bootstrap');
+    }).then(function (data) {
+      state.snap = data;
+      enterDashboard();
+      showToast('Berhasil masuk sebagai ' + (isAdmin() ? 'ADMIN' : 'PETUGAS'));
+    }).catch(function (err) {
+      btn.disabled = false;
+      btn.textContent = 'Masuk Sistem E-RM';
+      storeToken('');
+      errBox.textContent = err.message;
+      errBox.classList.remove('hidden');
+    });
+  };
+
+  window.logoutAdmin = function () {
+    if (state.token) rpc('auth.logout').catch(function () {});
+    storeToken('');
+    state.user = null;
+    state.snap = null;
+    $('adminPinInput').value = '';
+    $('adminDashboard').classList.add('hidden');
+    $('adminLoginBox').classList.remove('hidden');
+  };
+
+  function enterDashboard() {
+    $('adminLoginBox').classList.add('hidden');
+    $('adminDashboard').classList.remove('hidden');
+    $('roleBadge').textContent = isAdmin() ? 'Admin · Akses Penuh' : 'Petugas / Terapis';
+    $('adminUserLine').textContent = 'Masuk sebagai ' + (state.user ? state.user.nama : '-') +
+      (state.user ? ' (' + state.user.id + ')' : '');
+    document.querySelectorAll('.owner-only').forEach(function (el) {
+      el.classList.toggle('hidden', !isAdmin());
+    });
+    switchErmSubTab('antrean');
+    refreshAllAdminViews();
+  }
+
+  /* ======================================================================
+   * PANEL ADMIN: SUB-TAB
+   * ==================================================================== */
+  window.switchErmSubTab = function (subtab) {
+    document.querySelectorAll('.erm-panel').forEach(function (p) { p.classList.add('hidden'); });
+    var panel = $('subtab-' + subtab);
+    if (panel) panel.classList.remove('hidden');
+
+    document.querySelectorAll('.erm-subtab').forEach(function (btn) {
+      var active = btn.getAttribute('data-subtab') === subtab;
+      var ownerOnly = btn.hasAttribute('data-owner');
+      if (active) {
+        btn.className = 'erm-subtab' + (ownerOnly ? ' owner-only' : '') + ' whitespace-nowrap rounded-xl bg-sky-600 px-3 py-2 text-xs font-semibold text-white shadow-sm shadow-sky-600/30';
+      } else {
+        btn.className = 'erm-subtab' + (ownerOnly ? ' owner-only' : '') +
+          (ownerOnly && !isAdmin() ? ' hidden' : '') +
+          ' whitespace-nowrap rounded-xl px-3 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100';
+      }
+    });
+
+    if (subtab === 'pasien') renderPatientDirectory();
+    if (subtab === 'inventaris') renderInventoryTable();
+    if (subtab === 'tarif') renderTarifTable();
+    if (subtab === 'laporan') renderReportSummary();
+    if (subtab === 'staf') renderStaffTable();
+  };
+
+  function refreshAllAdminViews() {
+    loadAdminBookings();
+    renderPatientDirectory();
+    renderInventoryTable();
+    renderTarifTable();
+    renderReportSummary();
+    if (isAdmin()) renderStaffTable();
+  }
+
+  function refreshFromServer() {
+    return rpc('ops.bootstrap').then(function (data) {
+      state.snap = data;
+      refreshAllAdminViews();
+      bootPublic(); // katalog bisa berubah dari tarif
+    }).catch(function (err) {
+      showToast('Gagal memuat data: ' + err.message, true);
+    });
+  }
+
+  window.clearAdminFilter = function () {
+    $('filterDate').value = '';
+    $('filterStatus').value = 'Semua';
+    loadAdminBookings();
+  };
+
+  /* ======================================================================
+   * PANEL ADMIN: ANTREAN
+   * ==================================================================== */
+  window.loadAdminBookings = function () {
+    if (!state.snap) return;
+    var fDate = $('filterDate').value;
+    var fStatus = $('filterStatus').value;
+
+    var filtered = state.snap.kunjungan.filter(function (k) {
+      var matchD = !fDate || k.tanggal === fDate;
+      var matchS = !fStatus || fStatus === 'Semua' || k.status === fStatus;
+      return matchD && matchS;
+    });
+
+    var pending = 0, completed = 0, revenue = 0;
+    filtered.forEach(function (k) {
+      if (k.status === 'Baru' || k.status === 'Terkonfirmasi' || k.status === 'Screening TTV') pending++;
+      if (k.status === 'Selesai') completed++;
+      if (k.status_bayar === 'Lunas') revenue += Number(k.total || 0);
+    });
+
+    $('kpiTotal').textContent = filtered.length;
+    $('kpiPending').textContent = pending;
+    $('kpiCompleted').textContent = completed;
+    $('kpiRevenue').textContent = formatRupiah(revenue);
+    if ($('antreanCount')) $('antreanCount').textContent = filtered.length + ' baris';
+
+    var tbody = $('adminTableBody');
+    if (filtered.length === 0) {
+      tbody.innerHTML = '<tr><td colspan="6" class="px-5 py-10 text-center text-slate-500">Tidak ada antrean pada filter ini.</td></tr>';
+      return;
+    }
+
+    var statusBadgeMap = {
+      'Baru': 'bg-sky-50 text-sky-700 ring-sky-200',
+      'Terkonfirmasi': 'bg-amber-50 text-amber-700 ring-amber-200',
+      'Screening TTV': 'bg-purple-50 text-purple-700 ring-purple-200',
+      'Selesai': 'bg-emerald-50 text-emerald-700 ring-emerald-200',
+      'Batal': 'bg-rose-50 text-rose-700 ring-rose-200'
+    };
+
+    tbody.innerHTML = filtered.map(function (k) {
+      var p = patientById(k.pasien_id) || {};
+      var svc = layananById(k.layanan_id) || {};
+      var initial = String(p.nama_bayi || '?').charAt(0).toUpperCase();
+      var ttvSummary = k.suhu
+        ? '<span class="rounded-md bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">Suhu ' + escapeHtml(k.suhu) + '°C</span> ' +
+          '<span class="rounded-md bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">BB ' + escapeHtml(k.bb || '-') + ' kg</span>'
+        : '<span class="text-[11px] text-slate-500">Belum screening</span>';
+      var soapSummary = k.assessment ? '<div class="mt-1 line-clamp-2 text-[11px] text-slate-500">A: ' + escapeHtml(k.assessment) + '</div>' : '';
+      var waReminder = 'Halo Bunda ' + (p.nama_ortu || '') + ', mengingatkan jadwal ' + (svc.nama || '') + ' untuk ' + (p.nama_bayi || '') + ' pada ' + k.tanggal + ' jam ' + k.jam + '.';
+
+      return (
+        '<tr class="align-top transition hover:bg-slate-50/70">' +
+          '<td class="whitespace-nowrap px-5 py-3.5">' +
+            '<div class="font-bold text-slate-900">' + escapeHtml(k.jam) + '</div>' +
+            '<div class="text-[11px] text-slate-500">' + escapeHtml(k.tanggal) + '</div>' +
+            '<div class="mt-0.5 font-mono text-[10px] text-slate-500">' + escapeHtml(p.id || '-') + '</div>' +
+          '</td>' +
+          '<td class="px-3 py-3.5">' +
+            '<div class="flex items-center gap-2.5">' +
+              '<div class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-sky-400 to-cyan-400 text-[11px] font-bold text-white">' + escapeHtml(initial) + '</div>' +
+              '<div class="min-w-0">' +
+                '<div class="truncate font-bold text-slate-900">' + escapeHtml(p.nama_bayi || '-') + '</div>' +
+                '<div class="truncate text-[11px] text-slate-500">' + escapeHtml(p.nama_ortu || '-') + ' · ' + escapeHtml(p.no_hp || '') + '</div>' +
+              '</div>' +
+            '</div>' +
+          '</td>' +
+          '<td class="px-3 py-3.5">' +
+            '<div class="max-w-[170px] truncate font-semibold text-slate-800">' + escapeHtml(svc.nama || '-') + '</div>' +
+            '<div class="text-[11px] font-semibold text-sky-700">' + formatRupiah(k.total) + '</div>' +
+          '</td>' +
+          '<td class="whitespace-nowrap px-3 py-3.5">' +
+            '<span class="inline-block rounded-full px-2.5 py-0.5 text-[10px] font-semibold ring-1 ring-inset ' + (statusBadgeMap[k.status] || 'bg-slate-100 text-slate-600 ring-slate-200') + '">' + escapeHtml(k.status) + '</span>' +
+            '<div class="mt-1.5 text-[10px] font-semibold ' + (k.status_bayar === 'Lunas' ? 'text-emerald-600' : 'text-amber-600') + '">' +
+              (k.status_bayar === 'Lunas' ? 'Lunas · ' + escapeHtml(k.metode_bayar) : '• Belum bayar') +
+            '</div>' +
+          '</td>' +
+          '<td class="max-w-[200px] px-3 py-3.5">' + ttvSummary + soapSummary + '</td>' +
+          '<td class="whitespace-nowrap px-3 py-3.5 pr-5">' +
+            '<div class="flex flex-wrap gap-1.5">' +
+              '<button onclick="openErmModal(\'' + escapeHtml(k.id) + '\')" class="rounded-lg bg-sky-600 px-2.5 py-1.5 text-[11px] font-semibold text-white shadow-sm transition hover:bg-sky-700">TTV &amp; SOAP</button>' +
+              (isAdmin() && k.status !== 'Batal'
+                ? '<button onclick="openCashierModal(\'' + escapeHtml(k.id) + '\')" class="rounded-lg bg-emerald-50 px-2.5 py-1.5 text-[11px] font-semibold text-emerald-700 ring-1 ring-inset ring-emerald-200 transition hover:bg-emerald-100">Kasir</button>'
+                : '') +
+              '<a href="https://wa.me/' + escapeHtml(normalizePhone(p.no_hp)) + '?text=' + encodeURIComponent(waReminder) + '" target="_blank" rel="noopener" class="rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-[11px] font-semibold text-slate-600 transition hover:bg-slate-50">WA</a>' +
+            '</div>' +
+          '</td>' +
+        '</tr>'
+      );
+    }).join('');
+  };
+
+  /* ======================================================================
+   * PANEL ADMIN: TTV & SOAP
+   * ==================================================================== */
+  window.openErmModal = function (bookingId) {
+    var k = visitById(bookingId);
+    if (!k) return;
+    state.activeVisit = k;
+    var p = patientById(k.pasien_id) || {};
+    var svc = layananById(k.layanan_id) || {};
+
+    $('ermBookingId').value = k.id;
+    $('ermModalSub').textContent = (p.id || '') + ' • ' + (p.nama_bayi || '') + ' · ' + (svc.nama || '');
+    $('ttvTemp').value = k.suhu || '';
+    $('ttvWeight').value = k.bb || '';
+    $('ttvHeight').value = k.tb || '';
+    $('ttvHead').value = k.lk || '';
+
+    $('soapS').value = k.subjektif || k.keluhan || '';
+    $('soapO').value = k.objektif || '';
+    $('soapA').value = k.assessment || '';
+    $('soapP').value = k.plan || '';
+    $('ermStatus').value = k.status === 'Baru' ? 'Screening TTV' : k.status;
+    $('ermTherapistName').value = k.terapis || (state.user ? state.user.nama : '');
+
+    openModal('ermModal');
+  };
+
+  window.saveErmExamination = function (e) {
+    e.preventDefault();
+    var id = $('ermBookingId').value;
+    var k = visitById(id);
+    if (!k) return;
+
+    var payload = {
+      id: id,
+      terapis: $('ermTherapistName').value.trim(),
+      status: $('ermStatus').value,
+      keluhan: k.keluhan || '',
+      subjektif: $('soapS').value.trim(),
+      bb: $('ttvWeight').value.trim(),
+      tb: $('ttvHeight').value.trim(),
+      lk: $('ttvHead').value.trim(),
+      suhu: $('ttvTemp').value.trim(),
+      objektif: $('soapO').value.trim(),
+      assessment: $('soapA').value.trim(),
+      plan: $('soapP').value.trim(),
+      catatan_treatment: k.catatan_treatment || '',
+    };
+
+    rpc('kunjungan.save', { data: payload }).then(function () {
+      closeModal('ermModal');
+      showToast('Rekam medis TTV & SOAP berhasil disimpan.');
+      return refreshFromServer();
+    }).catch(function (err) {
+      showToast('Gagal simpan: ' + err.message, true);
+    });
+  };
+
+  /* ======================================================================
+   * PANEL ADMIN: KASIR
+   * ==================================================================== */
+  window.openCashierModal = function (bookingId) {
+    var k = visitById(bookingId);
+    if (!k) return;
+    state.activeVisit = k;
+    var p = patientById(k.pasien_id) || {};
+    var svc = layananById(k.layanan_id) || {};
+
+    $('cashierBookingId').value = k.id;
+    $('cashierSub').textContent = k.id + ' • ' + (p.nama_bayi || '') + ' (' + (svc.nama || '') + ')';
+    $('cashierBasePrice').textContent = formatRupiah(k.harga);
+    $('cashierAddon').value = 0;
+    $('cashierDiscount').value = k.diskon || 0;
+    if (k.metode_bayar && k.metode_bayar !== '-') $('cashierMethod').value = k.metode_bayar;
+    recalcCashierTotal();
+    openModal('cashierModal');
+  };
+
+  window.recalcCashierTotal = function () {
+    if (!state.activeVisit) return;
+    var base = Number(state.activeVisit.harga || 0);
+    var addon = Number($('cashierAddon').value || 0);
+    var disc = Number($('cashierDiscount').value || 0);
+    $('cashierGrandTotal').textContent = formatRupiah(Math.max(0, base + addon - disc));
+  };
+
+  window.confirmPayment = function () {
+    var id = $('cashierBookingId').value;
+    var k = visitById(id);
+    if (!k) return;
+
+    var addon = Number($('cashierAddon').value || 0);
+    var disc = Number($('cashierDiscount').value || 0);
+    var harga = Number(k.harga || 0) + addon;
+
+    rpc('kunjungan.pay', {
+      data: {
+        id: id,
+        harga: harga,
+        diskon: disc,
+        metode_bayar: $('cashierMethod').value,
+      },
+    }).then(function () {
+      closeModal('cashierModal');
+      showToast('Pembayaran ditandai LUNAS.');
+      return refreshFromServer();
+    }).catch(function (err) {
+      showToast('Gagal bayar: ' + err.message, true);
+    });
+  };
+
+  /* ======================================================================
+   * PRINT: RESUME & NOTA
+   * ==================================================================== */
+  window.printResumeDocument = function () {
+    if (!state.activeVisit) return;
+    var k = state.activeVisit;
+    var p = patientById(k.pasien_id) || {};
+    var svc = layananById(k.layanan_id) || {};
+    var w = window.open('', '_blank', 'width=720,height=840');
+    if (!w) {
+      showToast('Pop-up diblokir browser. Izinkan pop-up untuk mencetak dokumen.', true);
+      return;
+    }
+    w.document.write(
+      '<html><head><title>Resume E-RM ' + escapeHtml(p.id) + '</title>' +
+      '<style>body{font-family:sans-serif;padding:28px;color:#0f172a;line-height:1.5}h2{margin:0 0 4px;color:#0369a1}table{width:100%;border-collapse:collapse;margin:12px 0}td,th{border:1px solid #cbd5e1;padding:8px;text-align:left;font-size:13px}.box{border:1px solid #cbd5e1;padding:10px;border-radius:8px;margin-bottom:10px;font-size:13px}</style>' +
+      '</head><body>' +
+      '<h2>' + escapeHtml(state.businessName) + ' · Resume E-RM</h2>' +
+      '<div style="font-size:12px;color:#475569;margin-bottom:14px;">No. Rekam Medis: <strong>' + escapeHtml(p.id || '-') + '</strong> | Tanggal: ' + escapeHtml(k.tanggal) + ' (' + escapeHtml(k.jam) + ')</div>' +
+      '<table><tr><th>Nama Bayi</th><td>' + escapeHtml(p.nama_bayi || '-') + '</td><th>Orang Tua</th><td>' + escapeHtml(p.nama_ortu || '-') + ' (' + escapeHtml(p.no_hp || '') + ')</td></tr>' +
+      '<tr><th>Layanan</th><td>' + escapeHtml(svc.nama || '-') + '</td><th>Pemeriksa</th><td>' + escapeHtml($('ermTherapistName').value || '-') + '</td></tr></table>' +
+      '<h4>1. Screening Tanda Vital &amp; Pertumbuhan</h4>' +
+      '<table><tr><th>Suhu</th><th>Berat Badan</th><th>Panjang Badan</th><th>Lingkar Kepala</th></tr>' +
+      '<tr><td>' + escapeHtml($('ttvTemp').value || '-') + ' °C</td><td>' + escapeHtml($('ttvWeight').value || '-') + ' kg</td><td>' + escapeHtml($('ttvHeight').value || '-') + ' cm</td><td>' + escapeHtml($('ttvHead').value || '-') + ' cm</td></tr></table>' +
+      '<h4>2. Catatan Asesmen (SOAP)</h4>' +
+      '<div class="box"><strong>S (Subjective):</strong> ' + escapeHtml($('soapS').value || '-') + '</div>' +
+      '<div class="box"><strong>O (Objective):</strong> ' + escapeHtml($('soapO').value || '-') + '</div>' +
+      '<div class="box"><strong>A (Assessment):</strong> ' + escapeHtml($('soapA').value || '-') + '</div>' +
+      '<div class="box"><strong>P (Plan / Edukasi):</strong> ' + escapeHtml($('soapP').value || '-') + '</div>' +
+      '<div style="margin-top:32px;display:flex;justify-content:space-between;font-size:12px;text-align:center;">' +
+      '<div>Orang Tua / Wali,<br><br><br>( ' + escapeHtml(p.nama_ortu || '-') + ' )</div>' +
+      '<div>Terapis / Bidan,<br><br><br>( ' + escapeHtml($('ermTherapistName').value || 'Terapis') + ' )</div></div>' +
+      '</body></html>'
+    );
+    w.document.close();
+    setTimeout(function () { w.focus(); w.print(); }, 250);
+  };
+
+  window.printReceiptDocument = function () {
+    if (!state.activeVisit) return;
+    var k = state.activeVisit;
+    var p = patientById(k.pasien_id) || {};
+    var svc = layananById(k.layanan_id) || {};
+    var addon = Number($('cashierAddon').value || 0);
+    var disc = Number($('cashierDiscount').value || 0);
+    var total = Math.max(0, Number(k.harga || 0) + addon - disc);
+    var w = window.open('', '_blank', 'width=420,height=640');
+    if (!w) {
+      showToast('Pop-up diblokir browser.', true);
+      return;
+    }
+    w.document.write(
+      '<html><head><title>Nota ' + escapeHtml(k.id) + '</title>' +
+      '<style>body{font-family:monospace;padding:20px;font-size:13px;max-width:340px;margin:auto}hr{border:none;border-top:1px dashed #64748b;margin:10px 0}.row{display:flex;justify-content:space-between;margin:4px 0}</style>' +
+      '</head><body>' +
+      '<div style="text-align:center;"><strong>' + escapeHtml(state.businessName) + '</strong><br>Nota Layanan Baby Spa</div><hr>' +
+      '<div>No: ' + escapeHtml(k.id) + '</div><div>Tgl: ' + escapeHtml(k.tanggal) + ' ' + escapeHtml(k.jam) + '</div>' +
+      '<div>Pasien: ' + escapeHtml(p.nama_bayi || '-') + ' (' + escapeHtml(p.nama_ortu || '-') + ')</div><hr>' +
+      '<div class="row"><span>' + escapeHtml(svc.nama || '-') + '</span><span>' + formatRupiah(k.harga) + '</span></div>' +
+      '<div class="row"><span>Add-on / Ongkir</span><span>' + formatRupiah(addon) + '</span></div>' +
+      '<div class="row"><span>Diskon / Loyalty</span><span>-' + formatRupiah(disc) + '</span></div><hr>' +
+      '<div class="row" style="font-weight:bold;font-size:15px;"><span>TOTAL</span><span>' + formatRupiah(total) + '</span></div>' +
+      '<div class="row"><span>Metode</span><span>' + escapeHtml($('cashierMethod').value) + '</span></div><hr>' +
+      '<div style="text-align:center;font-size:11px;">Terima kasih atas kunjungan Bunda &amp; Si Kecil!</div>' +
+      '</body></html>'
+    );
+    w.document.close();
+    setTimeout(function () { w.focus(); w.print(); }, 250);
+  };
+
+  /* ======================================================================
+   * PANEL ADMIN: PASIEN
+   * ==================================================================== */
+  window.renderPatientDirectory = function () {
+    if (!state.snap) return;
+    var q = ($('patientSearchInput').value || '').toLowerCase().trim();
+
+    var list = state.snap.pasien.filter(function (p) {
+      return !q ||
+        String(p.nama_bayi || '').toLowerCase().indexOf(q) !== -1 ||
+        String(p.nama_ortu || '').toLowerCase().indexOf(q) !== -1 ||
+        String(p.id || '').toLowerCase().indexOf(q) !== -1 ||
+        String(p.no_hp || '').indexOf(q) !== -1;
+    });
+
+    if ($('patientCount')) $('patientCount').textContent = list.length + ' pasien';
+
+    var container = $('patientDirectoryContainer');
+    if (list.length === 0) {
+      container.innerHTML = '<div class="py-10 text-center text-xs text-slate-500 md:col-span-2">Belum ada data pasien yang cocok.</div>';
+      return;
+    }
+
+    container.innerHTML = list.map(function (p) {
+      var visits = state.snap.kunjungan.filter(function (k) { return k.pasien_id === p.id; });
+      var completed = visits.filter(function (k) { return k.status === 'Selesai'; }).length;
+      var progress = completed % state.loyaltyTarget;
+      var freeReward = Math.floor(completed / state.loyaltyTarget);
+      var latest = visits[0] || {};
+      var pct = Math.min(100, Math.round((progress / state.loyaltyTarget) * 100));
+      var initial = String(p.nama_bayi || '?').charAt(0).toUpperCase();
+      var growthText = (latest.bb || latest.tb)
+        ? 'BB ' + (latest.bb || '-') + ' kg · PB ' + (latest.tb || '-') + ' cm'
+        : 'Belum ada data antropometri';
+      var ageText = p.tgl_lahir ? formatAge(p.tgl_lahir) : '-';
+
+      return (
+        '<div class="rounded-xl border border-slate-200 bg-white p-4 text-xs transition hover:border-sky-300 hover:shadow-sm">' +
+          '<div class="flex items-start gap-3">' +
+            '<div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-sky-400 to-cyan-400 text-sm font-bold text-white">' + escapeHtml(initial) + '</div>' +
+            '<div class="min-w-0 flex-1">' +
+              '<div class="flex items-start justify-between gap-2">' +
+                '<div class="min-w-0">' +
+                  '<div class="truncate text-sm font-bold text-slate-900">' + escapeHtml(p.nama_bayi) + '</div>' +
+                  '<div class="truncate text-[11px] text-slate-500">Bunda ' + escapeHtml(p.nama_ortu) + ' · ' + escapeHtml(p.no_hp || '-') + '</div>' +
+                '</div>' +
+                '<button onclick="openPatientModal(\'' + escapeHtml(p.id) + '\')" class="shrink-0 rounded-lg border border-slate-300 bg-white px-2.5 py-1 font-semibold text-slate-600 transition hover:bg-slate-50">Ubah</button>' +
+              '</div>' +
+              '<div class="mt-2 flex flex-wrap items-center gap-1.5">' +
+                '<span class="rounded-md bg-sky-50 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-sky-700 ring-1 ring-inset ring-sky-100">' + escapeHtml(p.id) + '</span>' +
+                '<span class="rounded-md bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">' + escapeHtml(ageText) + '</span>' +
+                '<span class="rounded-md bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">' + visits.length + ' sesi</span>' +
+              '</div>' +
+              '<div class="mt-2.5 flex items-center gap-2">' +
+                '<div class="h-1.5 flex-1 overflow-hidden rounded-full bg-slate-100"><div class="h-full rounded-full bg-emerald-500" style="width:' + pct + '%"></div></div>' +
+                '<span class="whitespace-nowrap text-[10px] font-semibold text-emerald-700">' + progress + '/' + state.loyaltyTarget + (freeReward > 0 ? ' · ' + freeReward + 'x gratis' : '') + '</span>' +
+              '</div>' +
+              '<div class="mt-2 text-[11px] text-slate-500">' + escapeHtml(growthText) + '</div>' +
+            '</div>' +
+          '</div>' +
+        '</div>'
+      );
+    }).join('');
+  };
+
+  window.openPatientModal = function (id) {
+    var p = id ? patientById(id) : null;
+    $('quickModalTitle').textContent = p ? 'Ubah Data Pasien' : 'Tambah Pasien Baru';
+    $('quickModalBody').innerHTML =
+      '<form onsubmit="submitPatientForm(event)" data-id="' + (p ? escapeHtml(p.id) : '') + '" class="space-y-3">' +
+        '<div class="grid grid-cols-2 gap-2"><div><label class="mb-1 block font-semibold">Nama Bayi *</label><input type="text" data-f="nama_bayi" value="' + (p ? escapeHtml(p.nama_bayi) : '') + '" required class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5" /></div>' +
+        '<div><label class="mb-1 block font-semibold">Tgl Lahir</label><input type="date" data-f="tgl_lahir" value="' + (p ? escapeHtml(p.tgl_lahir) : '') + '" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5" /></div></div>' +
+        '<div class="grid grid-cols-2 gap-2"><div><label class="mb-1 block font-semibold">Nama Ortu *</label><input type="text" data-f="nama_ortu" value="' + (p ? escapeHtml(p.nama_ortu) : '') + '" required class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5" /></div>' +
+        '<div><label class="mb-1 block font-semibold">No. WhatsApp</label><input type="tel" data-f="no_hp" value="' + (p ? escapeHtml(p.no_hp) : '') + '" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5" /></div></div>' +
+        '<div class="grid grid-cols-2 gap-2"><div><label class="mb-1 block font-semibold">Jenis Kelamin</label><select data-f="jenis_kelamin" class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5"><option value="-"' + (p && p.jenis_kelamin === '-' ? ' selected' : '') + '>-</option><option value="L"' + (p && p.jenis_kelamin === 'L' ? ' selected' : '') + '>Laki-laki</option><option value="P"' + (p && p.jenis_kelamin === 'P' ? ' selected' : '') + '>Perempuan</option></select></div>' +
+        '<div><label class="mb-1 block font-semibold">Hubungan</label><select data-f="hubungan" class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5"><option value="Ibu"' + (p && p.hubungan === 'Ibu' ? ' selected' : '') + '>Ibu</option><option value="Ayah"' + (p && p.hubungan === 'Ayah' ? ' selected' : '') + '>Ayah</option><option value="Wali"' + (p && p.hubungan === 'Wali' ? ' selected' : '') + '>Wali</option></select></div></div>' +
+        '<div><label class="mb-1 block font-semibold">Alamat</label><input type="text" data-f="alamat" value="' + (p ? escapeHtml(p.alamat) : '') + '" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5" /></div>' +
+        '<div><label class="mb-1 block font-semibold">Alergi</label><input type="text" data-f="alergi" value="' + (p ? escapeHtml(p.alergi) : '') + '" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5" /></div>' +
+        '<div><label class="mb-1 block font-semibold">Catatan</label><textarea data-f="catatan" rows="2" class="w-full rounded-lg border border-slate-300 p-2">' + (p ? escapeHtml(p.catatan) : '') + '</textarea></div>' +
+        '<div class="flex justify-end gap-2 pt-2"><button type="button" onclick="closeModal(\'quickModal\')" class="rounded-lg border border-slate-300 px-3 py-1.5 font-semibold">Batal</button>' +
+        '<button type="submit" class="rounded-lg bg-sky-600 px-3.5 py-1.5 font-semibold text-white">Simpan Pasien</button></div>' +
+      '</form>';
+    openModal('quickModal');
+  };
+
+  window.submitPatientForm = function (e) {
+    e.preventDefault();
+    var form = e.target;
+    var data = { id: form.getAttribute('data-id') || undefined };
+    form.querySelectorAll('[data-f]').forEach(function (field) {
+      data[field.getAttribute('data-f')] = field.value.trim();
+    });
+    rpc('pasien.save', { data: data }).then(function () {
+      closeModal('quickModal');
+      showToast(data.id ? 'Data pasien diperbarui.' : 'Pasien baru disimpan.');
+      return refreshFromServer();
+    }).catch(function (err) {
+      showToast('Gagal simpan pasien: ' + err.message, true);
+    });
+  };
+
+  /* ======================================================================
+   * PANEL ADMIN: INVENTARIS
+   * ==================================================================== */
+  window.renderInventoryTable = function () {
+    if (!state.snap) return;
+    var tbody = $('inventoryTableBody');
+    var stok = state.snap.stok || [];
+
+    if (stok.length === 0) {
+      tbody.innerHTML = '<tr><td colspan="6" class="px-5 py-10 text-center text-slate-500">Belum ada item stok.</td></tr>';
+    } else {
+      tbody.innerHTML = stok.map(function (item) {
+        var low = Number(item.jumlah) <= Number(item.minimum);
+        return (
+          '<tr class="transition hover:bg-slate-50/70">' +
+            '<td class="px-5 py-3 font-mono text-[11px] text-slate-500">' + escapeHtml(item.id) + '</td>' +
+            '<td class="px-3 py-3"><div class="font-semibold text-slate-900">' + escapeHtml(item.nama) + '</div><div class="text-[10px] text-slate-500">' + escapeHtml(item.harga_beli ? formatRupiah(item.harga_beli) + '/unit' : '') + '</div></td>' +
+            '<td class="px-3 py-3"><span class="rounded-md bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">' + escapeHtml(item.kategori) + '</span></td>' +
+            '<td class="px-3 py-3"><span class="font-bold ' + (low ? 'text-rose-600' : 'text-slate-900') + '">' + item.jumlah + '</span> <span class="text-[10px] text-slate-500">' + escapeHtml(item.satuan) + '</span>' + (low ? '<span class="ml-1.5 rounded-full bg-rose-50 px-1.5 py-0.5 text-[9px] font-bold text-rose-600 ring-1 ring-inset ring-rose-200">MENIPIS</span>' : '') + '</td>' +
+            '<td class="px-3 py-3 text-slate-500">' + item.minimum + '</td>' +
+            '<td class="whitespace-nowrap px-3 py-3 pr-5">' +
+              '<div class="flex gap-1.5">' +
+                '<button onclick="openStockItemModal(\'' + escapeHtml(item.id) + '\')" class="rounded-lg border border-slate-300 bg-white px-2 py-1 font-semibold text-slate-600 transition hover:bg-slate-50">Ubah</button>' +
+                '<button onclick="openStockMutationModal(\'' + escapeHtml(item.id) + '\')" class="rounded-lg bg-sky-600 px-2 py-1 font-semibold text-white transition hover:bg-sky-700">Mutasi</button>' +
+              '</div>' +
+            '</td>' +
+          '</tr>'
+        );
+      }).join('');
+    }
+
+    var mutasi = state.snap.mutasi || [];
+    var mbody = $('mutationTableBody');
+    if (mutasi.length === 0) {
+      mbody.innerHTML = '<tr><td colspan="6" class="px-5 py-8 text-center text-slate-500">Belum ada mutasi stok.</td></tr>';
+    } else {
+      mbody.innerHTML = mutasi.map(function (m) {
+        var item = stok.filter(function (s) { return s.id === m.stok_id; })[0] || {};
+        var masuk = String(m.tipe || '').toLowerCase().indexOf('masuk') !== -1;
+        return (
+          '<tr class="transition hover:bg-slate-50/70">' +
+            '<td class="whitespace-nowrap px-5 py-2.5 text-[11px] text-slate-500">' + escapeHtml(m.tanggal) + '</td>' +
+            '<td class="px-3 py-2.5 font-semibold text-slate-800">' + escapeHtml(item.nama || m.stok_id) + '</td>' +
+            '<td class="px-3 py-2.5"><span class="rounded-full px-2 py-0.5 text-[10px] font-semibold ring-1 ring-inset ' + (masuk ? 'bg-emerald-50 text-emerald-700 ring-emerald-200' : 'bg-rose-50 text-rose-700 ring-rose-200') + '">' + (masuk ? '↓ Masuk' : '↑ Keluar') + '</span></td>' +
+            '<td class="px-3 py-2.5 font-bold ' + (masuk ? 'text-emerald-700' : 'text-rose-600') + '">' + (masuk ? '+' : '−') + m.jumlah + ' <span class="text-[10px] font-normal text-slate-500">' + escapeHtml(item.satuan || '') + '</span></td>' +
+            '<td class="max-w-[200px] truncate px-3 py-2.5 text-slate-600">' + escapeHtml(m.keterangan || '-') + '</td>' +
+            '<td class="px-3 py-2.5 pr-5 text-[11px] text-slate-500">' + escapeHtml(m.oleh || '-') + '</td>' +
+          '</tr>'
+        );
+      }).join('');
+    }
+  };
+
+  window.openStockItemModal = function (id) {
+    var item = id ? (state.snap.stok || []).filter(function (s) { return s.id === id; })[0] : null;
+    $('quickModalTitle').textContent = item ? 'Ubah Item Stok' : 'Tambah Item Stok';
+    $('quickModalBody').innerHTML =
+      '<form onsubmit="submitStockItemForm(event)" data-id="' + (item ? escapeHtml(item.id) : '') + '" class="space-y-3">' +
+        '<div><label class="mb-1 block font-semibold">Nama Item *</label><input type="text" data-f="nama" value="' + (item ? escapeHtml(item.nama) : '') + '" required class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5" /></div>' +
+        '<div class="grid grid-cols-2 gap-2"><div><label class="mb-1 block font-semibold">Kategori</label><input type="text" data-f="kategori" value="' + (item ? escapeHtml(item.kategori) : 'Perlengkapan') + '" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5" /></div>' +
+        '<div><label class="mb-1 block font-semibold">Satuan</label><input type="text" data-f="satuan" value="' + (item ? escapeHtml(item.satuan) : 'pcs') + '" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5" /></div></div>' +
+        (item
+          ? ''
+          : '<div><label class="mb-1 block font-semibold">Jumlah Awal</label><input type="number" data-f="jumlah" value="10" min="0" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5" /></div>') +
+        '<div class="grid grid-cols-2 gap-2"><div><label class="mb-1 block font-semibold">Minimum</label><input type="number" data-f="minimum" value="' + (item ? item.minimum : 5) + '" min="0" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5" /></div>' +
+        '<div><label class="mb-1 block font-semibold">Harga Beli</label><input type="number" data-f="harga_beli" value="' + (item ? item.harga_beli : 0) + '" min="0" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5" /></div></div>' +
+        '<div class="flex justify-end gap-2 pt-2"><button type="button" onclick="closeModal(\'quickModal\')" class="rounded-lg border border-slate-300 px-3 py-1.5 font-semibold">Batal</button>' +
+        '<button type="submit" class="rounded-lg bg-sky-600 px-3.5 py-1.5 font-semibold text-white">Simpan Item</button></div>' +
+      '</form>';
+    openModal('quickModal');
+  };
+
+  window.submitStockItemForm = function (e) {
+    e.preventDefault();
+    var form = e.target;
+    var data = { id: form.getAttribute('data-id') || undefined };
+    form.querySelectorAll('[data-f]').forEach(function (field) {
+      var key = field.getAttribute('data-f');
+      data[key] = field.type === 'number' ? Number(field.value || 0) : field.value.trim();
+    });
+    rpc('stok.save', { data: data }).then(function () {
+      closeModal('quickModal');
+      showToast('Item stok tersimpan.');
+      return refreshFromServer();
+    }).catch(function (err) {
+      showToast('Gagal simpan stok: ' + err.message, true);
+    });
+  };
+
+  window.openStockMutationModal = function (stokId) {
+    var item = (state.snap.stok || []).filter(function (s) { return s.id === stokId; })[0];
+    if (!item) return;
+    $('quickModalTitle').textContent = 'Mutasi Stok: ' + item.nama;
+    $('quickModalBody').innerHTML =
+      '<form onsubmit="submitStockMutationForm(event)" data-stok-id="' + escapeHtml(item.id) + '" class="space-y-3">' +
+        '<div class="rounded-lg bg-slate-50 p-2.5 text-slate-600">Sisa stok saat ini: <strong>' + item.jumlah + ' ' + escapeHtml(item.satuan) + '</strong></div>' +
+        '<div class="grid grid-cols-2 gap-2"><div><label class="mb-1 block font-semibold">Tipe</label><select data-f="tipe" class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5"><option value="masuk">Masuk (Restok)</option><option value="keluar">Keluar (Pemakaian)</option></select></div>' +
+        '<div><label class="mb-1 block font-semibold">Jumlah *</label><input type="number" data-f="jumlah" min="1" value="1" required class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5" /></div></div>' +
+        '<div><label class="mb-1 block font-semibold">Keterangan</label><input type="text" data-f="keterangan" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5" /></div>' +
+        (isAdmin()
+          ? '<div><label class="mb-1 block font-semibold">Biaya Belanja (opsional, masuk ke Keuangan)</label><input type="number" data-f="biaya_belanja" min="0" value="0" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5" /></div>'
+          : '') +
+        '<div class="flex justify-end gap-2 pt-2"><button type="button" onclick="closeModal(\'quickModal\')" class="rounded-lg border border-slate-300 px-3 py-1.5 font-semibold">Batal</button>' +
+        '<button type="submit" class="rounded-lg bg-sky-600 px-3.5 py-1.5 font-semibold text-white">Simpan Mutasi</button></div>' +
+      '</form>';
+    openModal('quickModal');
+  };
+
+  window.submitStockMutationForm = function (e) {
+    e.preventDefault();
+    var form = e.target;
+    var data = { stok_id: form.getAttribute('data-stok-id') };
+    form.querySelectorAll('[data-f]').forEach(function (field) {
+      var key = field.getAttribute('data-f');
+      data[key] = field.type === 'number' ? Number(field.value || 0) : field.value.trim();
+    });
+    if (!data.biaya_belanja) delete data.biaya_belanja;
+    rpc('stok.mutate', { data: data }).then(function () {
+      closeModal('quickModal');
+      showToast('Mutasi stok tercatat.');
+      return refreshFromServer();
+    }).catch(function (err) {
+      showToast('Gagal mutasi: ' + err.message, true);
+    });
+  };
+
+  /* ======================================================================
+   * PANEL ADMIN: TARIF
+   * ==================================================================== */
+  window.renderTarifTable = function () {
+    if (!state.snap) return;
+    var tbody = $('tarifTableBody');
+    var total = (state.snap.layanan || []).length;
+    if (!total) {
+      tbody.innerHTML = '<tr><td colspan="7" class="px-5 py-10 text-center text-slate-500">Belum ada layanan.</td></tr>';
+      return;
+    }
+    tbody.innerHTML = (state.snap.layanan || []).map(function (svc) {
+      var cm = categoryMeta(svc.kategori);
+      return (
+        '<tr class="transition hover:bg-slate-50/70">' +
+          '<td class="px-5 py-2.5 font-mono text-[11px] text-slate-500">' + escapeHtml(svc.id) + '</td>' +
+          '<td class="px-3 py-2.5"><div class="max-w-[200px] truncate font-semibold text-slate-900">' + escapeHtml(svc.nama) + '</div></td>' +
+          '<td class="px-3 py-2.5"><span class="rounded-md px-1.5 py-0.5 text-[10px] font-semibold ' + cm.chip + '">' + escapeHtml(svc.kategori) + '</span></td>' +
+          '<td class="whitespace-nowrap px-3 py-2.5 text-slate-600">' + svc.durasi_menit + ' mnt</td>' +
+          '<td class="whitespace-nowrap px-3 py-2.5"><span class="font-bold text-sky-700">' + formatRupiah(svc.harga) + '</span>' + (Number(svc.harga_normal) > Number(svc.harga) ? '<div class="text-[10px] text-slate-500 line-through">' + formatRupiah(svc.harga_normal) + '</div>' : '') + '</td>' +
+          '<td class="px-3 py-2.5"><span class="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold ring-1 ring-inset ' + (svc.aktif ? 'bg-emerald-50 text-emerald-700 ring-emerald-200' : 'bg-slate-100 text-slate-500 ring-slate-200') + '"><span class="h-1.5 w-1.5 rounded-full ' + (svc.aktif ? 'bg-emerald-500' : 'bg-slate-400') + '"></span>' + (svc.aktif ? 'Aktif' : 'Nonaktif') + '</span></td>' +
+          '<td class="whitespace-nowrap px-3 py-2.5 pr-5">' +
+            '<button onclick="openTarifModal(\'' + escapeHtml(svc.id) + '\')" class="mr-1 rounded-lg bg-sky-50 px-2 py-1 font-semibold text-sky-700 transition hover:bg-sky-100">Ubah</button>' +
+            '<button onclick="toggleLayanan(\'' + escapeHtml(svc.id) + '\', ' + (svc.aktif ? 'false' : 'true') + ')" class="rounded-lg px-2 py-1 font-semibold text-slate-500 transition hover:bg-slate-100">' + (svc.aktif ? 'Nonaktifkan' : 'Aktifkan') + '</button>' +
+          '</td>' +
+        '</tr>'
+      );
+    }).join('');
+  };
+
+  window.toggleLayanan = function (id, aktif) {
+    rpc('layanan.toggle', { id: id, aktif: aktif }).then(function () {
+      showToast('Status layanan diperbarui.');
+      return refreshFromServer();
+    }).catch(function (err) {
+      showToast('Gagal ubah layanan: ' + err.message, true);
+    });
+  };
+
+  window.openTarifModal = function (id) {
+    var svc = id ? layananById(id) : null;
+    $('quickModalTitle').textContent = svc ? 'Ubah Layanan' : 'Tambah Layanan Baru';
+    $('quickModalBody').innerHTML =
+      '<form onsubmit="submitTarifForm(event)" data-id="' + (svc ? escapeHtml(svc.id) : '') + '" class="space-y-3">' +
+        '<div><label class="mb-1 block font-semibold">Nama Layanan *</label><input type="text" data-f="nama" value="' + (svc ? escapeHtml(svc.nama) : '') + '" required class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5" /></div>' +
+        '<div><label class="mb-1 block font-semibold">Kategori</label><select data-f="kategori" class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5">' +
+          ['Paket Spa Baby', 'Usia 0–12 Bln', 'Usia 12–24 Bln', 'Usia > 24 Bln', 'Babycare Lainnya', 'Mom Care'].map(function (c) {
+            return '<option value="' + escapeHtml(c) + '"' + (svc && svc.kategori === c ? ' selected' : '') + '>' + escapeHtml(c) + '</option>';
+          }).join('') +
+        '</select></div>' +
+        '<div class="grid grid-cols-2 gap-2"><div><label class="mb-1 block font-semibold">Tarif (Rp) *</label><input type="number" data-f="harga" value="' + (svc ? svc.harga : 50000) + '" min="0" required class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5" /></div>' +
+        '<div><label class="mb-1 block font-semibold">Durasi (menit)</label><input type="number" data-f="durasi_menit" value="' + (svc ? svc.durasi_menit : 30) + '" min="1" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5" /></div></div>' +
+        '<div><label class="mb-1 block font-semibold">Harga Normal (sebelum promo)</label><input type="number" data-f="harga_normal" value="' + (svc ? svc.harga_normal : 0) + '" min="0" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5" /></div>' +
+        '<div><label class="mb-1 block font-semibold">Keterangan</label><textarea data-f="keterangan" rows="2" class="w-full rounded-lg border border-slate-300 p-2">' + (svc ? escapeHtml(svc.keterangan) : '') + '</textarea></div>' +
+        '<div class="flex justify-end gap-2 pt-2"><button type="button" onclick="closeModal(\'quickModal\')" class="rounded-lg border border-slate-300 px-3 py-1.5 font-semibold">Batal</button>' +
+        '<button type="submit" class="rounded-lg bg-sky-600 px-3.5 py-1.5 font-semibold text-white">Simpan Layanan</button></div>' +
+      '</form>';
+    openModal('quickModal');
+  };
+
+  window.submitTarifForm = function (e) {
+    e.preventDefault();
+    var form = e.target;
+    var data = { id: form.getAttribute('data-id') || undefined };
+    form.querySelectorAll('[data-f]').forEach(function (field) {
+      var key = field.getAttribute('data-f');
+      data[key] = field.type === 'number' ? Number(field.value || 0) : field.value.trim();
+    });
+    rpc('layanan.save', { data: data }).then(function () {
+      closeModal('quickModal');
+      showToast('Layanan tersimpan.');
+      return refreshFromServer();
+    }).catch(function (err) {
+      showToast('Gagal simpan layanan: ' + err.message, true);
+    });
+  };
+
+  /* ======================================================================
+   * PANEL ADMIN: LAPORAN
+   * ==================================================================== */
+  window.renderReportSummary = function () {
+    if (!state.snap || !isAdmin()) return;
+    var visits = state.snap.kunjungan || [];
+    var paid = visits.filter(function (k) { return k.status_bayar === 'Lunas'; });
+    var totalRev = paid.reduce(function (acc, k) { return acc + Number(k.total || 0); }, 0);
+    var unpaid = visits.filter(function (k) { return k.status_bayar !== 'Lunas' && k.status !== 'Batal'; }).length;
+
+    function summaryCard(tone, label, value, sub) {
+      return '<div class="rounded-xl border p-4 ' + tone + '">' +
+        '<div class="text-[11px] font-semibold uppercase tracking-wide opacity-70">' + label + '</div>' +
+        '<div class="mt-1.5 text-xl font-bold">' + value + '</div>' +
+        (sub ? '<div class="mt-0.5 text-[10px] opacity-60">' + sub + '</div>' : '') +
+      '</div>';
+    }
+
+    $('reportSummaryBox').innerHTML =
+      summaryCard('border-emerald-200 bg-emerald-50/60 text-emerald-800', 'Pemasukan Lunas', formatRupiah(totalRev), paid.length + ' transaksi lunas') +
+      summaryCard('border-sky-200 bg-sky-50/60 text-sky-800', 'Transaksi Lunas', paid.length + ' Sesi', 'sudah dibayar') +
+      summaryCard('border-amber-200 bg-amber-50/60 text-amber-800', 'Belum Dibayar', unpaid + ' Sesi', 'menunggu pembayaran');
+
+    $('paidVisitsBody').innerHTML = paid.map(function (k) {
+      var p = patientById(k.pasien_id) || {};
+      var svc = layananById(k.layanan_id) || {};
+      return '<tr class="transition hover:bg-slate-50/70">' +
+        '<td class="whitespace-nowrap px-5 py-2.5 text-slate-500">' + escapeHtml(k.tanggal) + '</td>' +
+        '<td class="px-3 py-2.5 font-mono text-[11px] text-slate-500">' + escapeHtml(k.id) + '</td>' +
+        '<td class="px-3 py-2.5 font-semibold text-slate-800">' + escapeHtml(p.nama_bayi || '-') + '</td>' +
+        '<td class="max-w-[180px] truncate px-3 py-2.5 text-slate-600">' + escapeHtml(svc.nama || '-') + '</td>' +
+        '<td class="px-3 py-2.5"><span class="rounded-md bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">' + escapeHtml(k.metode_bayar || '-') + '</span></td>' +
+        '<td class="px-3 py-2.5 pr-5 font-bold text-emerald-700">' + formatRupiah(k.total) + '</td>' +
+      '</tr>';
+    }).join('') || '<tr><td colspan="6" class="px-5 py-10 text-center text-slate-500">Belum ada transaksi lunas.</td></tr>';
+
+    $('keuanganTableBody').innerHTML = (state.snap.keuangan || []).map(function (t) {
+      var masuk = t.tipe === 'Pemasukan';
+      return '<tr class="transition hover:bg-slate-50/70">' +
+        '<td class="whitespace-nowrap px-5 py-2.5 text-slate-500">' + escapeHtml(t.tanggal) + '</td>' +
+        '<td class="px-3 py-2.5"><span class="rounded-full px-2 py-0.5 text-[10px] font-semibold ring-1 ring-inset ' + (masuk ? 'bg-emerald-50 text-emerald-700 ring-emerald-200' : 'bg-rose-50 text-rose-700 ring-rose-200') + '">' + escapeHtml(t.tipe) + '</span></td>' +
+        '<td class="px-3 py-2.5"><span class="rounded-md bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">' + escapeHtml(t.kategori) + '</span></td>' +
+        '<td class="max-w-[220px] truncate px-3 py-2.5 text-slate-700">' + escapeHtml(t.keterangan) + '</td>' +
+        '<td class="whitespace-nowrap px-3 py-2.5 font-bold ' + (masuk ? 'text-emerald-700' : 'text-rose-600') + '">' + (masuk ? '+' : '−') + formatRupiah(t.jumlah) + '</td>' +
+        '<td class="px-3 py-2.5 text-[11px] text-slate-500">' + escapeHtml(t.oleh || '-') + '</td>' +
+        '<td class="px-3 py-2.5 pr-5"><button onclick="deleteKeuangan(\'' + escapeHtml(t.id) + '\')" class="rounded-lg px-2 py-1 font-semibold text-rose-600 transition hover:bg-rose-50">Hapus</button></td>' +
+      '</tr>';
+    }).join('') || '<tr><td colspan="7" class="px-5 py-10 text-center text-slate-500">Belum ada transaksi lain.</td></tr>';
+  };
+
+  window.openKeuanganModal = function () {
+    $('quickModalTitle').textContent = 'Catat Transaksi Lain';
+    $('quickModalBody').innerHTML =
+      '<form onsubmit="submitKeuanganForm(event)" class="space-y-3">' +
+        '<div class="grid grid-cols-2 gap-2"><div><label class="mb-1 block font-semibold">Tanggal</label><input type="date" data-f="tanggal" value="' + getTodayISO() + '" required class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5" /></div>' +
+        '<div><label class="mb-1 block font-semibold">Tipe</label><select data-f="tipe" class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5"><option value="Pengeluaran">Pengeluaran</option><option value="Pemasukan">Pemasukan</option></select></div></div>' +
+        '<div class="grid grid-cols-2 gap-2"><div><label class="mb-1 block font-semibold">Kategori</label><input type="text" data-f="kategori" value="Operasional" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5" /></div>' +
+        '<div><label class="mb-1 block font-semibold">Metode</label><select data-f="metode" class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5"><option value="Tunai">Tunai</option><option value="QRIS">QRIS</option><option value="Transfer Bank">Transfer Bank</option></select></div></div>' +
+        '<div><label class="mb-1 block font-semibold">Keterangan *</label><input type="text" data-f="keterangan" required class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5" /></div>' +
+        '<div><label class="mb-1 block font-semibold">Jumlah (Rp) *</label><input type="number" data-f="jumlah" min="1" required class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5" /></div>' +
+        '<div class="flex justify-end gap-2 pt-2"><button type="button" onclick="closeModal(\'quickModal\')" class="rounded-lg border border-slate-300 px-3 py-1.5 font-semibold">Batal</button>' +
+        '<button type="submit" class="rounded-lg bg-sky-600 px-3.5 py-1.5 font-semibold text-white">Simpan Transaksi</button></div>' +
+      '</form>';
+    openModal('quickModal');
+  };
+
+  window.submitKeuanganForm = function (e) {
+    e.preventDefault();
+    var form = e.target;
+    var data = {};
+    form.querySelectorAll('[data-f]').forEach(function (field) {
+      var key = field.getAttribute('data-f');
+      data[key] = field.type === 'number' ? Number(field.value || 0) : field.value.trim();
+    });
+    rpc('keuangan.save', { data: data }).then(function () {
+      closeModal('quickModal');
+      showToast('Transaksi tercatat.');
+      return refreshFromServer();
+    }).catch(function (err) {
+      showToast('Gagal simpan transaksi: ' + err.message, true);
+    });
+  };
+
+  window.deleteKeuangan = function (id) {
+    if (!window.confirm('Hapus transaksi ini dari buku keuangan?')) return;
+    rpc('keuangan.delete', { id: id }).then(function () {
+      showToast('Transaksi dihapus.');
+      return refreshFromServer();
+    }).catch(function (err) {
+      showToast('Gagal hapus: ' + err.message, true);
+    });
+  };
+
+  window.exportBookingsCsv = function () {
+    if (!state.snap) return;
+    var headers = ['ID Kunjungan', 'No RM', 'Tanggal', 'Jam', 'Layanan', 'Nama Bunda', 'No WA', 'Nama Bayi', 'Status', 'Pembayaran', 'Metode', 'Harga', 'Diskon', 'Total'];
+    var rows = (state.snap.kunjungan || []).map(function (k) {
+      var p = patientById(k.pasien_id) || {};
+      var svc = layananById(k.layanan_id) || {};
+      return [k.id, p.id, k.tanggal, k.jam, svc.nama, p.nama_ortu, p.no_hp, p.nama_bayi, k.status, k.status_bayar, k.metode_bayar, k.harga, k.diskon, k.total]
+        .map(function (v) { return '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"'; }).join(',');
+    });
+    var csv = [headers.join(',')].concat(rows).join('\n');
+
+    // Blob + download bisa diblokir di iframe sandbox GAS, jadi ada fallback modal teks
+    try {
+      var blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      var url = URL.createObjectURL(blob);
+      var a = document.createElement('a');
+      a.href = url;
+      a.download = 'Laporan_BabySpa_' + getTodayISO() + '.csv';
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast('File CSV berhasil diunduh.');
+    } catch (err) {
+      $('quickModalTitle').textContent = 'Salin Laporan CSV';
+      $('quickModalBody').innerHTML =
+        '<p class="mb-2 text-slate-600">Unduhan otomatis diblokir browser. Salin teks di bawah ke file .csv.</p>' +
+        '<textarea id="csvFallback" rows="10" class="w-full rounded-lg border border-slate-300 p-2 font-mono">' + escapeHtml(csv) + '</textarea>' +
+        '<div class="flex justify-end pt-2"><button onclick="closeModal(\'quickModal\')" class="rounded-lg bg-sky-600 px-3.5 py-1.5 font-semibold text-white">Tutup</button></div>';
+      openModal('quickModal');
+    }
+  };
+
+  /* ======================================================================
+   * PANEL ADMIN: STAF & AKUN
+   * ==================================================================== */
+  window.renderStaffTable = function () {
+    if (!state.snap || !isAdmin()) return;
+    var tbody = $('staffTableBody');
+    tbody.innerHTML = (state.snap.pengguna || []).map(function (u) {
+      var full = u.peran === 'admin' || u.peran === 'owner';
+      return (
+        '<tr class="transition hover:bg-slate-50/70">' +
+          '<td class="px-5 py-3 font-mono text-[11px] text-slate-500">' + escapeHtml(u.id) + '</td>' +
+          '<td class="px-3 py-3"><div class="font-semibold text-slate-900">' + escapeHtml(u.nama) + '</div></td>' +
+          '<td class="px-3 py-3"><span class="inline-block rounded-full px-2 py-0.5 text-[10px] font-semibold ring-1 ring-inset ' + (full ? 'bg-violet-50 text-violet-700 ring-violet-200' : 'bg-sky-50 text-sky-700 ring-sky-200') + '">' + (full ? 'Admin' : 'Petugas') + '</span></td>' +
+          '<td class="px-3 py-3"><span class="inline-flex items-center gap-1 text-[11px] font-semibold ' + (u.aktif ? 'text-emerald-600' : 'text-slate-500') + '"><span class="h-1.5 w-1.5 rounded-full ' + (u.aktif ? 'bg-emerald-500' : 'bg-slate-400') + '"></span>' + (u.aktif ? 'Aktif' : 'Nonaktif') + '</span></td>' +
+          '<td class="px-3 py-3 text-[11px] text-slate-500">' + escapeHtml(u.dibuat) + '</td>' +
+          '<td class="whitespace-nowrap px-3 py-3 pr-5"><button onclick="openStaffModal(\'' + escapeHtml(u.id) + '\')" class="rounded-lg bg-sky-50 px-2 py-1 font-semibold text-sky-700 transition hover:bg-sky-100">Ubah / PIN</button></td>' +
+        '</tr>'
+      );
+    }).join('') || '<tr><td colspan="6" class="px-5 py-10 text-center text-slate-500">Belum ada akun staf.</td></tr>';
+  };
+
+  window.openStaffModal = function (id) {
+    var u = id ? (state.snap.pengguna || []).filter(function (x) { return x.id === id; })[0] : null;
+    $('quickModalTitle').textContent = u ? 'Ubah Akun Staf' : 'Tambah Staf Baru';
+    $('quickModalBody').innerHTML =
+      '<form onsubmit="submitStaffForm(event)" data-id="' + (u ? escapeHtml(u.id) : '') + '" class="space-y-3">' +
+        '<div><label class="mb-1 block font-semibold">Nama *</label><input type="text" data-f="nama" value="' + (u ? escapeHtml(u.nama) : '') + '" required class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5" /></div>' +
+        '<div class="grid grid-cols-2 gap-2"><div><label class="mb-1 block font-semibold">Peran</label><select data-f="peran" class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5"><option value="petugas"' + (u && u.peran === 'petugas' ? ' selected' : '') + '>Petugas</option><option value="admin"' + (u && (u.peran === 'admin' || u.peran === 'owner') ? ' selected' : '') + '>Admin</option></select></div>' +
+        '<div><label class="mb-1 block font-semibold">Status</label><select data-f="aktif" class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5"><option value="1"' + (!u || u.aktif ? ' selected' : '') + '>Aktif</option><option value="0"' + (u && !u.aktif ? ' selected' : '') + '>Nonaktif</option></select></div></div>' +
+        '<div><label class="mb-1 block font-semibold">' + (u ? 'PIN Baru (kosongkan jika tidak diubah)' : 'PIN Login (min. 4 digit) *') + '</label><input type="password" data-f="pin" ' + (u ? '' : 'required') + ' class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5" /></div>' +
+        '<p class="text-[11px] text-slate-500">Mengganti PIN akan mengakhiri sesi login lama akun tersebut.</p>' +
+        '<div class="flex justify-end gap-2 pt-2"><button type="button" onclick="closeModal(\'quickModal\')" class="rounded-lg border border-slate-300 px-3 py-1.5 font-semibold">Batal</button>' +
+        '<button type="submit" class="rounded-lg bg-sky-600 px-3.5 py-1.5 font-semibold text-white">Simpan Akun</button></div>' +
+      '</form>';
+    openModal('quickModal');
+  };
+
+  window.submitStaffForm = function (e) {
+    e.preventDefault();
+    var form = e.target;
+    var data = { id: form.getAttribute('data-id') || undefined };
+    form.querySelectorAll('[data-f]').forEach(function (field) {
+      var key = field.getAttribute('data-f');
+      if (key === 'aktif') data.aktif = field.value === '1';
+      else if (key === 'pin') {
+        if (field.value.trim()) data.pin = field.value.trim();
+      } else data[key] = field.value.trim();
+    });
+    rpc('pengguna.save', { data: data }).then(function () {
+      closeModal('quickModal');
+      showToast('Akun staf tersimpan.');
+      return refreshFromServer();
+    }).catch(function (err) {
+      showToast('Gagal simpan akun: ' + err.message, true);
+    });
+  };
+
+  /* ======================================================================
+   * PANEL ADMIN: WALK-IN
+   * ==================================================================== */
+  window.openWalkInModal = function () {
+    var options = (state.snap.layanan || []).filter(function (s) { return s.aktif; }).map(function (s) {
+      return '<option value="' + escapeHtml(s.id) + '">' + escapeHtml(s.nama) + ' (' + formatRupiah(s.harga) + ')</option>';
+    }).join('');
+
+    var patientOptions = (state.snap.pasien || []).map(function (p) {
+      return '<option value="' + escapeHtml(p.id) + '">' + escapeHtml(p.nama_bayi) + ' · ' + escapeHtml(p.nama_ortu) + ' (' + escapeHtml(p.id) + ')</option>';
+    }).join('');
+
+    var slots = (state.timeSlots || []).map(function (s) {
+      return '<option value="' + escapeHtml(s) + '">' + escapeHtml(s) + '</option>';
+    }).join('');
+
+    $('quickModalTitle').textContent = 'Pendaftaran Pasien Walk-In';
+    $('quickModalBody').innerHTML =
+      '<form onsubmit="submitWalkIn(event)" class="space-y-3">' +
+        '<div><label class="mb-1 block font-semibold">Mode</label><select id="wiMode" onchange="toggleWalkInNewPatient()" class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2"><option value="existing">Pasien terdaftar</option><option value="new">Pasien baru</option></select></div>' +
+        '<div id="wiExistingGroup"><label class="mb-1 block font-semibold">Pilih Pasien</label><select id="wiPatient" class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2">' + patientOptions + '</select></div>' +
+        '<div id="wiNewGroup" class="hidden space-y-2 rounded-xl border border-sky-100 bg-sky-50/50 p-3">' +
+          '<div class="grid grid-cols-2 gap-2"><div><label class="mb-1 block font-semibold">Nama Bayi *</label><input type="text" id="wiBaby" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5" /></div>' +
+          '<div><label class="mb-1 block font-semibold">Tgl Lahir</label><input type="date" id="wiTglLahir" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5" /></div></div>' +
+          '<div class="grid grid-cols-2 gap-2"><div><label class="mb-1 block font-semibold">Nama Ortu *</label><input type="text" id="wiParent" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5" /></div>' +
+          '<div><label class="mb-1 block font-semibold">No. WA</label><input type="tel" id="wiPhone" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5" /></div></div>' +
+        '</div>' +
+        '<div><label class="mb-1 block font-semibold">Paket Layanan *</label><select id="wiService" class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2">' + options + '</select></div>' +
+        '<div class="grid grid-cols-2 gap-2"><div><label class="mb-1 block font-semibold">Tanggal</label><input type="date" id="wiDate" value="' + getTodayISO() + '" required class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5" /></div>' +
+        '<div><label class="mb-1 block font-semibold">Jam</label><select id="wiSlot" class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5">' + slots + '</select></div></div>' +
+        '<div><label class="mb-1 block font-semibold">Keluhan</label><input type="text" id="wiNotes" placeholder="Walk-in Studio" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5" /></div>' +
+        '<div class="flex justify-end gap-2 pt-2"><button type="button" onclick="closeModal(\'quickModal\')" class="rounded-lg border border-slate-300 px-3 py-1.5 font-semibold">Batal</button>' +
+        '<button type="submit" class="rounded-lg bg-sky-600 px-3.5 py-1.5 font-semibold text-white">Simpan Walk-In</button></div>' +
+      '</form>';
+    openModal('quickModal');
+  };
+
+  window.toggleWalkInNewPatient = function () {
+    var isNew = $('wiMode').value === 'new';
+    $('wiNewGroup').classList.toggle('hidden', !isNew);
+    $('wiExistingGroup').classList.toggle('hidden', isNew);
+  };
+
+  window.submitWalkIn = function (e) {
+    e.preventDefault();
+    var mode = $('wiMode').value;
+    var visitData = {
+      layanan_id: $('wiService').value,
+      tanggal: $('wiDate').value,
+      jam: $('wiSlot').value,
+      keluhan: $('wiNotes').value.trim() || 'Walk-in Studio',
+    };
+
+    var ensurePatient = Promise.resolve($('wiPatient').value);
+    if (mode === 'new') {
+      var baby = $('wiBaby').value.trim();
+      var parent = $('wiParent').value.trim();
+      if (!baby || !parent) {
+        showToast('Nama bayi dan orang tua wajib diisi.', true);
+        return;
+      }
+      ensurePatient = rpc('pasien.save', {
+        data: {
+          nama_bayi: baby,
+          tgl_lahir: $('wiTglLahir').value,
+          nama_ortu: parent,
+          no_hp: $('wiPhone').value.trim(),
+          jenis_kelamin: '-',
+          hubungan: 'Ibu',
+        },
+      }).then(function (user) { return user.id; });
+    }
+
+    ensurePatient.then(function (pasienId) {
+      visitData.pasien_id = pasienId;
+      return rpc('kunjungan.save', { data: visitData });
+    }).then(function () {
+      closeModal('quickModal');
+      showToast('Pasien Walk-In ditambahkan ke antrean.');
+      return refreshFromServer();
+    }).catch(function (err) {
+      showToast('Gagal walk-in: ' + err.message, true);
+    });
+  };
+})();
+</script>
