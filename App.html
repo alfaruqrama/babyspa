@@ -203,6 +203,8 @@
         state.serviceFilter = 'Semua';
       }
       $('navBrandName').textContent = state.businessName;
+      var footerBrand = $('footerBrandName');
+      if (footerBrand) footerBrand.textContent = state.businessName;
       renderServices();
       loadAvailableSlots();
       bootHide();
@@ -213,6 +215,7 @@
   }
 
   window.addEventListener('DOMContentLoaded', function () {
+    if (window.location.hash === '#petugas') switchView('admin');
     var today = getTodayISO();
     var dateInput = $('bookingDate');
     dateInput.min = today;
@@ -297,7 +300,7 @@
       var active = chip.label === current;
       return '<button type="button" onclick="setServiceFilter(\'' + escapeHtml(chip.label) + '\')" class="' +
         (active
-          ? 'rounded-full bg-slate-900 px-3.5 py-1.5 text-[11px] font-semibold text-white shadow-sm'
+          ? 'rounded-full bg-sky-600 px-3.5 py-1.5 text-[11px] font-semibold text-white shadow-sm'
           : 'rounded-full bg-white px-3.5 py-1.5 text-[11px] font-semibold text-slate-600 ring-1 ring-slate-200 hover:bg-slate-50') +
         ' whitespace-nowrap transition">' + escapeHtml(chip.label) +
         ' <span class="' + (active ? 'text-white/70' : 'text-slate-500') + '">' + chip.count + '</span></button>';
@@ -340,11 +343,11 @@
           '<button type="button" data-id="' + escapeHtml(svc.id) + '" onclick="selectService(\'' + escapeHtml(svc.id) + '\')" class="service-card group relative flex w-full cursor-pointer flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white text-left transition hover:-translate-y-1 hover:border-sky-300 hover:shadow-lg hover:shadow-sky-100/60">' +
             '<div class="h-1 w-full bg-gradient-to-r ' + meta.bar + '"></div>' +
             '<span class="service-check absolute right-3 top-3.5 hidden h-6 w-6 items-center justify-center rounded-full bg-sky-600 text-[11px] font-bold text-white shadow-sm" aria-hidden="true">✓</span>' +
-            '<div class="flex flex-1 flex-col p-4">' +
-              '<div class="mb-2.5 flex items-start justify-between gap-2">' +
-                '<div class="flex h-9 w-9 items-center justify-center rounded-xl ' + meta.iconBg + ' font-mono text-[10px] font-bold">' + meta.icon + '</div>' +
+            '<div class="flex flex-1 flex-col p-5">' +
+              '<div class="mb-3 flex items-start justify-between gap-2">' +
+                '<div class="flex h-11 w-11 items-center justify-center rounded-2xl bg-gradient-to-br ' + meta.bar + ' font-mono text-xs font-bold text-white shadow-sm">' + meta.icon + '</div>' +
                 (promo
-                  ? '<span class="rounded-full bg-rose-50 px-2 py-0.5 text-[10px] font-bold text-rose-600 ring-1 ring-rose-100">HEMAT ' + hemat + '%</span>'
+                  ? '<span class="mr-7 rounded-full bg-rose-50 px-2 py-0.5 text-[10px] font-bold text-rose-600 ring-1 ring-rose-100">HEMAT ' + hemat + '%</span>'
                   : '') +
               '</div>' +
               '<div class="mb-1 text-sm font-bold leading-snug text-slate-900">' + escapeHtml(svc.nama) + '</div>' +
@@ -352,10 +355,11 @@
               '<div class="mt-auto flex items-end justify-between border-t border-dashed border-slate-200 pt-2.5">' +
                 '<div>' +
                   (promo ? '<div class="text-[10px] text-slate-500 line-through">' + formatRupiah(normal) + '</div>' : '') +
-                  '<div class="text-base font-bold text-slate-900">' + formatRupiah(harga) + '</div>' +
+                  '<div class="text-base font-bold ' + (promo ? 'text-sky-700' : 'text-slate-900') + '">' + formatRupiah(harga) + '</div>' +
                 '</div>' +
                 '<div class="flex items-center gap-1 rounded-full bg-slate-50 px-2 py-1 text-[10px] font-semibold text-slate-500">' + escapeHtml(svc.durasi_menit) + ' mnt</div>' +
               '</div>' +
+              '<span class="service-cta mt-3.5 inline-flex w-full items-center justify-center rounded-xl bg-sky-50 px-3 py-2 text-xs font-bold text-sky-700 transition group-hover:bg-sky-600 group-hover:text-white">Pilih Paket</span>' +
             '</div>' +
           '</button>'
         );
@@ -395,6 +399,8 @@
       var check = card.querySelector('.service-check');
       if (check) check.classList.toggle('hidden', !active);
       if (check) check.classList.toggle('flex', active);
+      var cta = card.querySelector('.service-cta');
+      if (cta) cta.textContent = active ? 'Paket Dipilih ✓' : 'Pilih Paket';
     });
   };
 
