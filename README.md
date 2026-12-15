@@ -22,7 +22,7 @@ Reservasi online, E-RM bayi (TTV + SOAP), kasir, stok, tarif, keuangan, dan akun
 3. **Deploy > New deployment > Web app**: Execute as **Me**, Who has access **Anyone** (atau sesuai kebutuhan).
 4. Rekam video/sheet dibuat otomatis saat aksi pertama; ID spreadsheet ada di `APP.spreadsheetId` dan dapat ditimpa lewat Script Properties `SPREADSHEET_ID`.
 
-Seed akun: **Admin `1234`** (Admin Nakes Up), **Petugas `5678`** (Ns. Ni Luh Putu Ayu Prasiska). PIN disimpan SHA-256 + salt per akun; sesi token di `CacheService` 6 jam; login gagal 5x terkunci 5 menit; semua mutasi di dalam `LockService`.
+Seed akun: **Admin `1234`** (Admin Nakes Up), **Petugas `5678`** (Ns. Ni Luh Putu Ayu Prasiska). PIN disimpan SHA-256 + salt per akun; sesi token di `CacheService` 6 jam; login gagal 20x terkunci 5 menit; semua mutasi di dalam `LockService`.
 
 ## Preview lokal
 

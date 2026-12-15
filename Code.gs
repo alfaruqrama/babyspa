@@ -10,7 +10,7 @@ var APP = {
   version: '1.2.0',
   tz: 'Asia/Jakarta',
   sessionSeconds: 21600, // 6 jam
-  maxLoginFailures: 5,
+  maxLoginFailures: 20,
   loginLockSeconds: 300, // 5 menit
   spreadsheetId: '1YBj76FJnbOdS6zlIf2kQDIa8jqgrTKIiKjZu5k1BvGE',
   businessName: 'Nakes Up Klinik',

@@ -51,6 +51,36 @@
     });
   }
 
+  /* Tombol sibuk: cegah klik ganda selama rpc berjalan, pulihkan setelah selesai/gagal. */
+  function setBtnBusy(btn, label) {
+    if (!btn) return function () {};
+    var originalText = btn.textContent;
+    var wasDisabled = btn.disabled;
+    btn.disabled = true;
+    btn.setAttribute('aria-busy', 'true');
+    btn.textContent = label || 'Menyimpan...';
+    return function restoreBtnBusy() {
+      btn.disabled = wasDisabled;
+      btn.removeAttribute('aria-busy');
+      btn.textContent = originalText;
+    };
+  }
+
+  /* Indikator boot dengan counter: beberapa rpc paralel tidak saling menutup. */
+  var bootPending = 0;
+  function bootShow() {
+    bootPending += 1;
+    var el = $('bootLoading');
+    if (el) el.classList.remove('hidden');
+  }
+  function bootHide() {
+    bootPending = Math.max(0, bootPending - 1);
+    if (bootPending === 0) {
+      var el = $('bootLoading');
+      if (el) el.classList.add('hidden');
+    }
+  }
+
   function getTodayISO() {
     var now = new Date();
     var offset = now.getTimezoneOffset() * 60000;
@@ -161,6 +191,7 @@
    * BOOT: katalog publik
    * ==================================================================== */
   function bootPublic() {
+    bootShow();
     return rpc('public.bootstrap').then(function (data) {
       state.config = data.config || {};
       state.businessName = state.config.businessName || 'Nakes Up Klinik';
@@ -174,7 +205,9 @@
       $('navBrandName').textContent = state.businessName;
       renderServices();
       loadAvailableSlots();
+      bootHide();
     }).catch(function (err) {
+      bootHide();
       showToast('Gagal memuat katalog: ' + err.message, true);
     });
   }
@@ -190,11 +223,14 @@
 
     syncToken();
     if (state.token) {
+      bootShow();
       rpc('ops.bootstrap').then(function (data) {
+        bootHide();
         state.user = data.user;
         state.snap = data;
         enterDashboard();
       }).catch(function () {
+        bootHide();
         storeToken('');
       });
     }
@@ -595,11 +631,14 @@
   }
 
   function refreshFromServer() {
+    bootShow();
     return rpc('ops.bootstrap').then(function (data) {
+      bootHide();
       state.snap = data;
       refreshAllAdminViews();
       bootPublic(); // katalog bisa berubah dari tarif
     }).catch(function (err) {
+      bootHide();
       showToast('Gagal memuat data: ' + err.message, true);
     });
   }
@@ -752,11 +791,14 @@
       catatan_treatment: k.catatan_treatment || '',
     };
 
+    var restoreBtnBusy = setBtnBusy(e.target.querySelector('button[type="submit"]'), 'Menyimpan...');
     rpc('kunjungan.save', { data: payload }).then(function () {
+      restoreBtnBusy();
       closeModal('ermModal');
       showToast('Rekam medis TTV & SOAP berhasil disimpan.');
       return refreshFromServer();
     }).catch(function (err) {
+      restoreBtnBusy();
       showToast('Gagal simpan: ' + err.message, true);
     });
   };
@@ -789,7 +831,7 @@
     $('cashierGrandTotal').textContent = formatRupiah(Math.max(0, base + addon - disc));
   };
 
-  window.confirmPayment = function () {
+  window.confirmPayment = function (btn) {
     var id = $('cashierBookingId').value;
     var k = visitById(id);
     if (!k) return;
@@ -798,6 +840,7 @@
     var disc = Number($('cashierDiscount').value || 0);
     var harga = Number(k.harga || 0) + addon;
 
+    var restoreBtnBusy = setBtnBusy(btn, 'Memproses...');
     rpc('kunjungan.pay', {
       data: {
         id: id,
@@ -806,10 +849,12 @@
         metode_bayar: $('cashierMethod').value,
       },
     }).then(function () {
+      restoreBtnBusy();
       closeModal('cashierModal');
       showToast('Pembayaran ditandai LUNAS.');
       return refreshFromServer();
     }).catch(function (err) {
+      restoreBtnBusy();
       showToast('Gagal bayar: ' + err.message, true);
     });
   };
@@ -976,11 +1021,14 @@
     form.querySelectorAll('[data-f]').forEach(function (field) {
       data[field.getAttribute('data-f')] = field.value.trim();
     });
+    var restoreBtnBusy = setBtnBusy(form.querySelector('button[type="submit"]'), 'Menyimpan...');
     rpc('pasien.save', { data: data }).then(function () {
+      restoreBtnBusy();
       closeModal('quickModal');
       showToast(data.id ? 'Data pasien diperbarui.' : 'Pasien baru disimpan.');
       return refreshFromServer();
     }).catch(function (err) {
+      restoreBtnBusy();
       showToast('Gagal simpan pasien: ' + err.message, true);
     });
   };
@@ -1065,11 +1113,14 @@
       var key = field.getAttribute('data-f');
       data[key] = field.type === 'number' ? Number(field.value || 0) : field.value.trim();
     });
+    var restoreBtnBusy = setBtnBusy(form.querySelector('button[type="submit"]'), 'Menyimpan...');
     rpc('stok.save', { data: data }).then(function () {
+      restoreBtnBusy();
       closeModal('quickModal');
       showToast('Item stok tersimpan.');
       return refreshFromServer();
     }).catch(function (err) {
+      restoreBtnBusy();
       showToast('Gagal simpan stok: ' + err.message, true);
     });
   };
@@ -1102,11 +1153,14 @@
       data[key] = field.type === 'number' ? Number(field.value || 0) : field.value.trim();
     });
     if (!data.biaya_belanja) delete data.biaya_belanja;
+    var restoreBtnBusy = setBtnBusy(form.querySelector('button[type="submit"]'), 'Menyimpan...');
     rpc('stok.mutate', { data: data }).then(function () {
+      restoreBtnBusy();
       closeModal('quickModal');
       showToast('Mutasi stok tercatat.');
       return refreshFromServer();
     }).catch(function (err) {
+      restoreBtnBusy();
       showToast('Gagal mutasi: ' + err.message, true);
     });
   };
@@ -1134,18 +1188,21 @@
           '<td class="px-3 py-2.5"><span class="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold ring-1 ring-inset ' + (svc.aktif ? 'bg-emerald-50 text-emerald-700 ring-emerald-200' : 'bg-slate-100 text-slate-500 ring-slate-200') + '"><span class="h-1.5 w-1.5 rounded-full ' + (svc.aktif ? 'bg-emerald-500' : 'bg-slate-400') + '"></span>' + (svc.aktif ? 'Aktif' : 'Nonaktif') + '</span></td>' +
           '<td class="whitespace-nowrap px-3 py-2.5 pr-5">' +
             '<button onclick="openTarifModal(\'' + escapeHtml(svc.id) + '\')" class="mr-1 rounded-lg bg-sky-50 px-2 py-1 font-semibold text-sky-700 transition hover:bg-sky-100">Ubah</button>' +
-            '<button onclick="toggleLayanan(\'' + escapeHtml(svc.id) + '\', ' + (svc.aktif ? 'false' : 'true') + ')" class="rounded-lg px-2 py-1 font-semibold text-slate-500 transition hover:bg-slate-100">' + (svc.aktif ? 'Nonaktifkan' : 'Aktifkan') + '</button>' +
+            '<button onclick="toggleLayanan(\'' + escapeHtml(svc.id) + '\', ' + (svc.aktif ? 'false' : 'true') + ', this)" class="rounded-lg px-2 py-1 font-semibold text-slate-500 transition hover:bg-slate-100">' + (svc.aktif ? 'Nonaktifkan' : 'Aktifkan') + '</button>' +
           '</td>' +
         '</tr>'
       );
     }).join('');
   };
 
-  window.toggleLayanan = function (id, aktif) {
+  window.toggleLayanan = function (id, aktif, btn) {
+    var restoreBtnBusy = setBtnBusy(btn, 'Memperbarui...');
     rpc('layanan.toggle', { id: id, aktif: aktif }).then(function () {
+      restoreBtnBusy();
       showToast('Status layanan diperbarui.');
       return refreshFromServer();
     }).catch(function (err) {
+      restoreBtnBusy();
       showToast('Gagal ubah layanan: ' + err.message, true);
     });
   };
@@ -1179,11 +1236,14 @@
       var key = field.getAttribute('data-f');
       data[key] = field.type === 'number' ? Number(field.value || 0) : field.value.trim();
     });
+    var restoreBtnBusy = setBtnBusy(form.querySelector('button[type="submit"]'), 'Menyimpan...');
     rpc('layanan.save', { data: data }).then(function () {
+      restoreBtnBusy();
       closeModal('quickModal');
       showToast('Layanan tersimpan.');
       return refreshFromServer();
     }).catch(function (err) {
+      restoreBtnBusy();
       showToast('Gagal simpan layanan: ' + err.message, true);
     });
   };
@@ -1233,7 +1293,7 @@
         '<td class="max-w-[220px] truncate px-3 py-2.5 text-slate-700">' + escapeHtml(t.keterangan) + '</td>' +
         '<td class="whitespace-nowrap px-3 py-2.5 font-bold ' + (masuk ? 'text-emerald-700' : 'text-rose-600') + '">' + (masuk ? '+' : '−') + formatRupiah(t.jumlah) + '</td>' +
         '<td class="px-3 py-2.5 text-[11px] text-slate-500">' + escapeHtml(t.oleh || '-') + '</td>' +
-        '<td class="px-3 py-2.5 pr-5"><button onclick="deleteKeuangan(\'' + escapeHtml(t.id) + '\')" class="rounded-lg px-2 py-1 font-semibold text-rose-600 transition hover:bg-rose-50">Hapus</button></td>' +
+        '<td class="px-3 py-2.5 pr-5"><button onclick="deleteKeuangan(\'' + escapeHtml(t.id) + '\', this)" class="rounded-lg px-2 py-1 font-semibold text-rose-600 transition hover:bg-rose-50">Hapus</button></td>' +
       '</tr>';
     }).join('') || '<tr><td colspan="7" class="px-5 py-10 text-center text-slate-500">Belum ada transaksi lain.</td></tr>';
   };
@@ -1262,51 +1322,73 @@
       var key = field.getAttribute('data-f');
       data[key] = field.type === 'number' ? Number(field.value || 0) : field.value.trim();
     });
+    var restoreBtnBusy = setBtnBusy(form.querySelector('button[type="submit"]'), 'Menyimpan...');
     rpc('keuangan.save', { data: data }).then(function () {
+      restoreBtnBusy();
       closeModal('quickModal');
       showToast('Transaksi tercatat.');
       return refreshFromServer();
     }).catch(function (err) {
+      restoreBtnBusy();
       showToast('Gagal simpan transaksi: ' + err.message, true);
     });
   };
 
-  window.deleteKeuangan = function (id) {
+  window.deleteKeuangan = function (id, btn) {
     if (!window.confirm('Hapus transaksi ini dari buku keuangan?')) return;
+    var restoreBtnBusy = setBtnBusy(btn, 'Menghapus...');
     rpc('keuangan.delete', { id: id }).then(function () {
+      restoreBtnBusy();
       showToast('Transaksi dihapus.');
       return refreshFromServer();
     }).catch(function (err) {
+      restoreBtnBusy();
       showToast('Gagal hapus: ' + err.message, true);
     });
   };
 
-  window.exportBookingsCsv = function () {
+  window.exportBookingsExcel = function () {
     if (!state.snap) return;
     var headers = ['ID Kunjungan', 'No RM', 'Tanggal', 'Jam', 'Layanan', 'Nama Bunda', 'No WA', 'Nama Bayi', 'Status', 'Pembayaran', 'Metode', 'Harga', 'Diskon', 'Total'];
     var rows = (state.snap.kunjungan || []).map(function (k) {
       var p = patientById(k.pasien_id) || {};
       var svc = layananById(k.layanan_id) || {};
-      return [k.id, p.id, k.tanggal, k.jam, svc.nama, p.nama_ortu, p.no_hp, p.nama_bayi, k.status, k.status_bayar, k.metode_bayar, k.harga, k.diskon, k.total]
-        .map(function (v) { return '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"'; }).join(',');
+      return [k.id, p.id, k.tanggal, k.jam, svc.nama, p.nama_ortu, p.no_hp, p.nama_bayi, k.status, k.status_bayar, k.metode_bayar, k.harga, k.diskon, k.total];
     });
-    var csv = [headers.join(',')].concat(rows).join('\n');
+
+    /* Excel 2003 XML (.xls): dibuka Excel/Sheets tanpa library tambahan; kolom uang bertipe Number. */
+    function cell(value, colIndex) {
+      var num = Number(value);
+      if (colIndex >= 11 && value !== '' && value !== null && value !== undefined && isFinite(num)) {
+        return '<Cell><Data ss:Type="Number">' + num + '</Data></Cell>';
+      }
+      return '<Cell><Data ss:Type="String">' + escapeHtml(value == null ? '' : value) + '</Data></Cell>';
+    }
+    function xmlRow(values) {
+      return '<Row>' + values.map(cell).join('') + '</Row>';
+    }
+    var xml = '<?xml version="1.0" encoding="UTF-8"?>\n' +
+      '<?mso-application progid="Excel.Sheet"?>\n' +
+      '<Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet">' +
+      '<Worksheet ss:Name="Laporan Kunjungan"><Table>' +
+      xmlRow(headers) + rows.map(xmlRow).join('') +
+      '</Table></Worksheet></Workbook>';
 
     // Blob + download bisa diblokir di iframe sandbox GAS, jadi ada fallback modal teks
     try {
-      var blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      var blob = new Blob(['\uFEFF' + xml], { type: 'application/vnd.ms-excel;charset=utf-8;' });
       var url = URL.createObjectURL(blob);
       var a = document.createElement('a');
       a.href = url;
-      a.download = 'Laporan_BabySpa_' + getTodayISO() + '.csv';
+      a.download = 'Laporan_BabySpa_' + getTodayISO() + '.xls';
       a.click();
       URL.revokeObjectURL(url);
-      showToast('File CSV berhasil diunduh.');
+      showToast('File Excel berhasil diunduh.');
     } catch (err) {
-      $('quickModalTitle').textContent = 'Salin Laporan CSV';
+      $('quickModalTitle').textContent = 'Salin Laporan Excel';
       $('quickModalBody').innerHTML =
-        '<p class="mb-2 text-slate-600">Unduhan otomatis diblokir browser. Salin teks di bawah ke file .csv.</p>' +
-        '<textarea id="csvFallback" rows="10" class="w-full rounded-lg border border-slate-300 p-2 font-mono">' + escapeHtml(csv) + '</textarea>' +
+        '<p class="mb-2 text-slate-600">Unduhan otomatis diblokir browser. Salin teks di bawah ke file .xls lalu buka dengan Excel.</p>' +
+        '<textarea id="excelFallback" rows="10" class="w-full rounded-lg border border-slate-300 p-2 font-mono">' + escapeHtml(xml) + '</textarea>' +
         '<div class="flex justify-end pt-2"><button onclick="closeModal(\'quickModal\')" class="rounded-lg bg-sky-600 px-3.5 py-1.5 font-semibold text-white">Tutup</button></div>';
       openModal('quickModal');
     }
@@ -1360,11 +1442,14 @@
         if (field.value.trim()) data.pin = field.value.trim();
       } else data[key] = field.value.trim();
     });
+    var restoreBtnBusy = setBtnBusy(form.querySelector('button[type="submit"]'), 'Menyimpan...');
     rpc('pengguna.save', { data: data }).then(function () {
+      restoreBtnBusy();
       closeModal('quickModal');
       showToast('Akun staf tersimpan.');
       return refreshFromServer();
     }).catch(function (err) {
+      restoreBtnBusy();
       showToast('Gagal simpan akun: ' + err.message, true);
     });
   };
@@ -1422,14 +1507,16 @@
       keluhan: $('wiNotes').value.trim() || 'Walk-in Studio',
     };
 
+    if (mode === 'new' && (!$('wiBaby').value.trim() || !$('wiParent').value.trim())) {
+      showToast('Nama bayi dan orang tua wajib diisi.', true);
+      return;
+    }
+
+    var restoreBtnBusy = setBtnBusy(e.target.querySelector('button[type="submit"]'), 'Menyimpan...');
     var ensurePatient = Promise.resolve($('wiPatient').value);
     if (mode === 'new') {
       var baby = $('wiBaby').value.trim();
       var parent = $('wiParent').value.trim();
-      if (!baby || !parent) {
-        showToast('Nama bayi dan orang tua wajib diisi.', true);
-        return;
-      }
       ensurePatient = rpc('pasien.save', {
         data: {
           nama_bayi: baby,
@@ -1446,10 +1533,12 @@
       visitData.pasien_id = pasienId;
       return rpc('kunjungan.save', { data: visitData });
     }).then(function () {
+      restoreBtnBusy();
       closeModal('quickModal');
       showToast('Pasien Walk-In ditambahkan ke antrean.');
       return refreshFromServer();
     }).catch(function (err) {
+      restoreBtnBusy();
       showToast('Gagal walk-in: ' + err.message, true);
     });
   };
