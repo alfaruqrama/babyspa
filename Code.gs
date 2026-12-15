@@ -12,7 +12,7 @@ var APP = {
   sessionSeconds: 21600, // 6 jam
   maxLoginFailures: 20,
   loginLockSeconds: 300, // 5 menit
-  spreadsheetId: '1YBj76FJnbOdS6zlIf2kQDIa8jqgrTKIiKjZu5k1BvGE',
+  spreadsheetId: '1S9n6R9zLT4TiHxMNwaJVGvp7TDf8H7dMexSdSUrhPgI',
   businessName: 'Nakes Up Klinik',
   adminWa: '6287768836616',
   loyaltyTarget: 5,
