@@ -724,12 +724,12 @@
 
       return (
         '<tr class="align-top transition hover:bg-slate-50/70">' +
-          '<td data-label="Jadwal &amp; RM" class="whitespace-nowrap px-5 py-3.5">' +
+          '<td data-primary data-label="Jadwal &amp; RM" class="whitespace-nowrap px-5 py-3.5">' +
             '<div class="font-bold text-slate-900">' + escapeHtml(k.jam) + '</div>' +
             '<div class="text-[11px] text-slate-500">' + escapeHtml(k.tanggal) + '</div>' +
             '<div class="mt-0.5 font-mono text-[10px] text-slate-500">' + escapeHtml(p.id || '-') + '</div>' +
           '</td>' +
-          '<td data-label="Bayi &amp; Ortu" class="px-3 py-3.5">' +
+          '<td data-primary data-label="Bayi &amp; Ortu" class="px-3 py-3.5">' +
             '<div class="flex items-center gap-2.5">' +
               '<div class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-sky-500 to-sky-700 text-[11px] font-bold text-white">' + escapeHtml(initial) + '</div>' +
               '<div class="min-w-0">' +
@@ -742,7 +742,7 @@
             '<div class="max-w-[170px] truncate font-semibold text-slate-800">' + escapeHtml(svc.nama || '-') + '</div>' +
             '<div class="text-[11px] font-semibold text-sky-700">' + formatRupiah(k.total) + '</div>' +
           '</td>' +
-          '<td data-label="Status" class="whitespace-nowrap px-3 py-3.5">' +
+          '<td data-primary data-label="Status" class="whitespace-nowrap px-3 py-3.5">' +
             '<span class="inline-block rounded-full px-2.5 py-0.5 text-[10px] font-semibold ring-1 ring-inset ' + (statusBadgeMap[k.status] || 'bg-slate-100 text-slate-600 ring-slate-200') + '">' + escapeHtml(k.status) + '</span>' +
             '<div class="mt-1.5 text-[10px] font-semibold ' + (k.status_bayar === 'Lunas' ? 'text-emerald-600' : 'text-amber-600') + '">' +
               (k.status_bayar === 'Lunas' ? 'Lunas · ' + escapeHtml(k.metode_bayar) : '• Belum bayar') +
@@ -1070,9 +1070,9 @@
         return (
           '<tr class="transition hover:bg-slate-50/70">' +
             '<td data-label="Kode" class="px-5 py-3 font-mono text-[11px] text-slate-500">' + escapeHtml(item.id) + '</td>' +
-            '<td data-label="Item" class="px-3 py-3"><div class="font-semibold text-slate-900">' + escapeHtml(item.nama) + '</div><div class="text-[10px] text-slate-500">' + escapeHtml(item.harga_beli ? formatRupiah(item.harga_beli) + '/unit' : '') + '</div></td>' +
+            '<td data-primary data-label="Item" class="px-3 py-3"><div class="font-semibold text-slate-900">' + escapeHtml(item.nama) + '</div><div class="text-[10px] text-slate-500">' + escapeHtml(item.harga_beli ? formatRupiah(item.harga_beli) + '/unit' : '') + '</div></td>' +
             '<td data-label="Kategori" class="px-3 py-3"><span class="rounded-md bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">' + escapeHtml(item.kategori) + '</span></td>' +
-            '<td data-label="Sisa" class="px-3 py-3"><span class="font-bold ' + (low ? 'text-rose-600' : 'text-slate-900') + '">' + item.jumlah + '</span> <span class="text-[10px] text-slate-500">' + escapeHtml(item.satuan) + '</span>' + (low ? '<span class="ml-1.5 rounded-full bg-rose-50 px-1.5 py-0.5 text-[9px] font-bold text-rose-600 ring-1 ring-inset ring-rose-200">MENIPIS</span>' : '') + '</td>' +
+            '<td data-primary data-label="Sisa" class="px-3 py-3"><span class="font-bold ' + (low ? 'text-rose-600' : 'text-slate-900') + '">' + item.jumlah + '</span> <span class="text-[10px] text-slate-500">' + escapeHtml(item.satuan) + '</span>' + (low ? '<span class="ml-1.5 rounded-full bg-rose-50 px-1.5 py-0.5 text-[9px] font-bold text-rose-600 ring-1 ring-inset ring-rose-200">MENIPIS</span>' : '') + '</td>' +
             '<td data-label="Min." class="px-3 py-3 text-slate-500">' + item.minimum + '</td>' +
             '<td data-label="Aksi" class="whitespace-nowrap px-3 py-3 pr-5">' +
               '<div class="flex gap-1.5">' +
@@ -1096,9 +1096,9 @@
         return (
           '<tr class="transition hover:bg-slate-50/70">' +
             '<td data-label="Tanggal" class="whitespace-nowrap px-5 py-2.5 text-[11px] text-slate-500">' + escapeHtml(m.tanggal) + '</td>' +
-            '<td data-label="Item" class="px-3 py-2.5 font-semibold text-slate-800">' + escapeHtml(item.nama || m.stok_id) + '</td>' +
+            '<td data-primary data-label="Item" class="px-3 py-2.5 font-semibold text-slate-800">' + escapeHtml(item.nama || m.stok_id) + '</td>' +
             '<td data-label="Tipe" class="px-3 py-2.5"><span class="rounded-full px-2 py-0.5 text-[10px] font-semibold ring-1 ring-inset ' + (masuk ? 'bg-emerald-50 text-emerald-700 ring-emerald-200' : 'bg-rose-50 text-rose-700 ring-rose-200') + '">' + (masuk ? '↓ Masuk' : '↑ Keluar') + '</span></td>' +
-            '<td data-label="Jumlah" class="px-3 py-2.5 font-bold ' + (masuk ? 'text-emerald-700' : 'text-rose-600') + '">' + (masuk ? '+' : '−') + m.jumlah + ' <span class="text-[10px] font-normal text-slate-500">' + escapeHtml(item.satuan || '') + '</span></td>' +
+            '<td data-primary data-label="Jumlah" class="px-3 py-2.5 font-bold ' + (masuk ? 'text-emerald-700' : 'text-rose-600') + '">' + (masuk ? '+' : '−') + m.jumlah + ' <span class="text-[10px] font-normal text-slate-500">' + escapeHtml(item.satuan || '') + '</span></td>' +
             '<td data-label="Keterangan" class="max-w-[200px] truncate px-3 py-2.5 text-slate-600">' + escapeHtml(m.keterangan || '-') + '</td>' +
             '<td data-label="Oleh" class="px-3 py-2.5 pr-5 text-[11px] text-slate-500">' + escapeHtml(m.oleh || '-') + '</td>' +
           '</tr>'
@@ -1202,10 +1202,10 @@
       return (
         '<tr class="transition hover:bg-slate-50/70">' +
           '<td data-label="ID" class="px-5 py-2.5 font-mono text-[11px] text-slate-500">' + escapeHtml(svc.id) + '</td>' +
-          '<td data-label="Paket" class="px-3 py-2.5"><div class="max-w-[200px] truncate font-semibold text-slate-900">' + escapeHtml(svc.nama) + '</div></td>' +
+          '<td data-primary data-label="Paket" class="px-3 py-2.5"><div class="max-w-[200px] truncate font-semibold text-slate-900">' + escapeHtml(svc.nama) + '</div></td>' +
           '<td data-label="Kategori" class="px-3 py-2.5"><span class="rounded-md px-1.5 py-0.5 text-[10px] font-semibold ' + cm.chip + '">' + escapeHtml(svc.kategori) + '</span></td>' +
           '<td data-label="Durasi" class="whitespace-nowrap px-3 py-2.5 text-slate-600">' + svc.durasi_menit + ' mnt</td>' +
-          '<td data-label="Tarif" class="whitespace-nowrap px-3 py-2.5"><span class="font-bold text-sky-700">' + formatRupiah(svc.harga) + '</span>' + (Number(svc.harga_normal) > Number(svc.harga) ? '<div class="text-[10px] text-slate-500 line-through">' + formatRupiah(svc.harga_normal) + '</div>' : '') + '</td>' +
+          '<td data-primary data-label="Tarif" class="whitespace-nowrap px-3 py-2.5"><span class="font-bold text-sky-700">' + formatRupiah(svc.harga) + '</span>' + (Number(svc.harga_normal) > Number(svc.harga) ? '<div class="text-[10px] text-slate-500 line-through">' + formatRupiah(svc.harga_normal) + '</div>' : '') + '</td>' +
           '<td data-label="Status" class="px-3 py-2.5"><span class="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold ring-1 ring-inset ' + (svc.aktif ? 'bg-emerald-50 text-emerald-700 ring-emerald-200' : 'bg-slate-100 text-slate-500 ring-slate-200') + '"><span class="h-1.5 w-1.5 rounded-full ' + (svc.aktif ? 'bg-emerald-500' : 'bg-slate-400') + '"></span>' + (svc.aktif ? 'Aktif' : 'Nonaktif') + '</span></td>' +
           '<td data-label="Aksi" class="whitespace-nowrap px-3 py-2.5 pr-5">' +
             '<button onclick="openTarifModal(\'' + escapeHtml(svc.id) + '\')" class="mr-1 rounded-lg bg-sky-50 px-2 py-1 font-semibold text-sky-700 transition hover:bg-sky-100">Ubah</button>' +
@@ -1298,10 +1298,10 @@
       return '<tr class="transition hover:bg-slate-50/70">' +
         '<td data-label="Tanggal" class="whitespace-nowrap px-5 py-2.5 text-slate-500">' + escapeHtml(k.tanggal) + '</td>' +
         '<td data-label="ID" class="px-3 py-2.5 font-mono text-[11px] text-slate-500">' + escapeHtml(k.id) + '</td>' +
-        '<td data-label="Bayi" class="px-3 py-2.5 font-semibold text-slate-800">' + escapeHtml(p.nama_bayi || '-') + '</td>' +
+        '<td data-primary data-label="Bayi" class="px-3 py-2.5 font-semibold text-slate-800">' + escapeHtml(p.nama_bayi || '-') + '</td>' +
         '<td data-label="Layanan" class="max-w-[180px] truncate px-3 py-2.5 text-slate-600">' + escapeHtml(svc.nama || '-') + '</td>' +
         '<td data-label="Metode" class="px-3 py-2.5"><span class="rounded-md bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">' + escapeHtml(k.metode_bayar || '-') + '</span></td>' +
-        '<td data-label="Total" class="px-3 py-2.5 pr-5 font-bold text-emerald-700">' + formatRupiah(k.total) + '</td>' +
+        '<td data-primary data-label="Total" class="px-3 py-2.5 pr-5 font-bold text-emerald-700">' + formatRupiah(k.total) + '</td>' +
       '</tr>';
     }).join('') || '<tr><td colspan="6" class="px-5 py-10 text-center text-slate-500">Belum ada transaksi lunas.</td></tr>';
 
@@ -1311,8 +1311,8 @@
         '<td data-label="Tanggal" class="whitespace-nowrap px-5 py-2.5 text-slate-500">' + escapeHtml(t.tanggal) + '</td>' +
         '<td data-label="Tipe" class="px-3 py-2.5"><span class="rounded-full px-2 py-0.5 text-[10px] font-semibold ring-1 ring-inset ' + (masuk ? 'bg-emerald-50 text-emerald-700 ring-emerald-200' : 'bg-rose-50 text-rose-700 ring-rose-200') + '">' + escapeHtml(t.tipe) + '</span></td>' +
         '<td data-label="Kategori" class="px-3 py-2.5"><span class="rounded-md bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">' + escapeHtml(t.kategori) + '</span></td>' +
-        '<td data-label="Keterangan" class="max-w-[220px] truncate px-3 py-2.5 text-slate-700">' + escapeHtml(t.keterangan) + '</td>' +
-        '<td data-label="Jumlah" class="whitespace-nowrap px-3 py-2.5 font-bold ' + (masuk ? 'text-emerald-700' : 'text-rose-600') + '">' + (masuk ? '+' : '−') + formatRupiah(t.jumlah) + '</td>' +
+        '<td data-primary data-label="Keterangan" class="max-w-[220px] truncate px-3 py-2.5 text-slate-700">' + escapeHtml(t.keterangan) + '</td>' +
+        '<td data-primary data-label="Jumlah" class="whitespace-nowrap px-3 py-2.5 font-bold ' + (masuk ? 'text-emerald-700' : 'text-rose-600') + '">' + (masuk ? '+' : '−') + formatRupiah(t.jumlah) + '</td>' +
         '<td data-label="Oleh" class="px-3 py-2.5 text-[11px] text-slate-500">' + escapeHtml(t.oleh || '-') + '</td>' +
         '<td data-label="Aksi" class="px-3 py-2.5 pr-5"><button onclick="deleteKeuangan(\'' + escapeHtml(t.id) + '\', this)" class="rounded-lg px-2 py-1 font-semibold text-rose-600 transition hover:bg-rose-50">Hapus</button></td>' +
       '</tr>';
@@ -1426,8 +1426,8 @@
       return (
         '<tr class="transition hover:bg-slate-50/70">' +
           '<td data-label="ID" class="px-5 py-3 font-mono text-[11px] text-slate-500">' + escapeHtml(u.id) + '</td>' +
-          '<td data-label="Nama" class="px-3 py-3"><div class="font-semibold text-slate-900">' + escapeHtml(u.nama) + '</div></td>' +
-          '<td data-label="Peran" class="px-3 py-3"><span class="inline-block rounded-full px-2 py-0.5 text-[10px] font-semibold ring-1 ring-inset ' + (full ? 'bg-gold-100 text-gold-700 ring-gold-200' : 'bg-sky-50 text-sky-700 ring-sky-200') + '">' + (full ? 'Admin' : 'Petugas') + '</span></td>' +
+          '<td data-primary data-label="Nama" class="px-3 py-3"><div class="font-semibold text-slate-900">' + escapeHtml(u.nama) + '</div></td>' +
+          '<td data-primary data-label="Peran" class="px-3 py-3"><span class="inline-block rounded-full px-2 py-0.5 text-[10px] font-semibold ring-1 ring-inset ' + (full ? 'bg-gold-100 text-gold-700 ring-gold-200' : 'bg-sky-50 text-sky-700 ring-sky-200') + '">' + (full ? 'Admin' : 'Petugas') + '</span></td>' +
           '<td data-label="Status" class="px-3 py-3"><span class="inline-flex items-center gap-1 text-[11px] font-semibold ' + (u.aktif ? 'text-emerald-600' : 'text-slate-500') + '"><span class="h-1.5 w-1.5 rounded-full ' + (u.aktif ? 'bg-emerald-500' : 'bg-slate-400') + '"></span>' + (u.aktif ? 'Aktif' : 'Nonaktif') + '</span></td>' +
           '<td data-label="Dibuat" class="px-3 py-3 text-[11px] text-slate-500">' + escapeHtml(u.dibuat) + '</td>' +
           '<td data-label="Aksi" class="whitespace-nowrap px-3 py-3 pr-5"><button onclick="openStaffModal(\'' + escapeHtml(u.id) + '\')" class="rounded-lg bg-sky-50 px-2 py-1 font-semibold text-sky-700 transition hover:bg-sky-100">Ubah / PIN</button></td>' +
@@ -1563,5 +1563,29 @@
       showToast('Gagal walk-in: ' + err.message, true);
     });
   };
+
+  // Accordion kartu tabel di HP: klik baris buka/tutup detail.
+  // Klik pada tombol/link/input dibiarkan (aksi baris).
+  document.addEventListener('click', function (e) {
+    var tr = e.target.closest && e.target.closest('.stack-table tbody tr');
+    if (!tr || e.target.closest('button, a, input, select, textarea, td[colspan]')) return;
+    tr.classList.toggle('open');
+  });
+
+  // Akses keyboard: Enter/Space pada baris terfokus.
+  document.addEventListener('keydown', function (e) {
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    var t = e.target;
+    if (!t.matches || !t.matches('.stack-table tbody tr')) return;
+    e.preventDefault();
+    t.classList.toggle('open');
+  });
+
+  // Baris hasil render baru: jadikan fokus keyboard.
+  new MutationObserver(function () {
+    document.querySelectorAll('.stack-table tbody tr').forEach(function (tr) {
+      if (!tr.hasAttribute('tabindex') && !tr.querySelector('td[colspan]')) tr.tabIndex = 0;
+    });
+  }).observe(document.body, { childList: true, subtree: true });
 })();
 </script>
