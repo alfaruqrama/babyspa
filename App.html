@@ -152,6 +152,13 @@
     return Math.floor(months / 12) + ' thn ' + (months % 12 ? (months % 12) + ' bln' : '');
   }
 
+  function formatTanggalSingkat(iso) {
+    var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso || ''));
+    if (!m) return String(iso || '');
+    var bulan = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+    return Number(m[3]) + ' ' + bulan[Number(m[2]) - 1] + ' ' + m[1];
+  }
+
   function normalizePhone(phone) {
     var d = String(phone || '').replace(/\D/g, '');
     if (d.startsWith('0')) d = '62' + d.slice(1);
@@ -194,7 +201,7 @@
   // Esc menutup modal yang sedang terbuka
   document.addEventListener('keydown', function (e) {
     if (e.key !== 'Escape') return;
-    ['ermModal', 'cashierModal', 'quickModal'].forEach(function (id) {
+    ['ermModal', 'cashierModal', 'quickModal', 'riwayatModal'].forEach(function (id) {
       var m = $(id);
       if (m && !m.classList.contains('hidden')) closeModal(id);
     });
@@ -770,7 +777,16 @@
           '<span class="rounded-md bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">BB ' + escapeHtml(k.bb || '-') + ' kg</span>'
         : '<span class="text-[11px] text-slate-500">Belum screening</span>';
       var soapSummary = k.assessment ? '<div class="mt-1 line-clamp-2 text-[11px] text-slate-500">A: ' + escapeHtml(k.assessment) + '</div>' : '';
-      var waReminder = 'Halo Bunda ' + (p.nama_ortu || '') + ', mengingatkan jadwal ' + (svc.nama || '') + ' untuk ' + (p.nama_bayi || '') + ' pada ' + k.tanggal + ' jam ' + k.jam + '.';
+      var alergiBadge = p.alergi
+        ? '<div class="mt-1 inline-block rounded-md bg-rose-50 px-1.5 py-0.5 text-[10px] font-semibold text-rose-700 ring-1 ring-rose-200">⚠ Alergi: ' + escapeHtml(p.alergi) + '</div>'
+        : '';
+      var kontrolChip = k.kontrol_berikut
+        ? '<div class="mt-1 inline-block rounded-md bg-sky-50 px-1.5 py-0.5 text-[10px] font-semibold text-sky-700 ring-1 ring-sky-200">Kontrol ' + escapeHtml(formatTanggalSingkat(k.kontrol_berikut)) + '</div>'
+        : '';
+      var isKontrolReminder = k.status === 'Selesai' && !!k.kontrol_berikut;
+      var waReminder = isKontrolReminder
+        ? 'Halo Bunda ' + (p.nama_ortu || '') + ', waktunya kontrol ' + (p.nama_bayi || '') + ' pada ' + formatTanggalSingkat(k.kontrol_berikut) + '. Silakan balas pesan ini untuk memilih jam. Terima kasih, ' + state.businessName + '.'
+        : 'Halo Bunda ' + (p.nama_ortu || '') + ', mengingatkan jadwal ' + (svc.nama || '') + ' untuk ' + (p.nama_bayi || '') + ' pada ' + k.tanggal + ' jam ' + k.jam + '.';
 
       return (
         '<tr class="align-top transition hover:bg-slate-50/70">' +
@@ -778,6 +794,7 @@
             '<div class="font-bold text-slate-900">' + escapeHtml(k.jam) + '</div>' +
             '<div class="text-[11px] text-slate-500">' + escapeHtml(k.tanggal) + '</div>' +
             '<div class="mt-0.5 font-mono text-[10px] text-slate-500">' + escapeHtml(p.id || '-') + '</div>' +
+            kontrolChip +
           '</td>' +
           '<td data-primary data-label="Bayi &amp; Ortu" class="px-3 py-3.5">' +
             '<div class="flex items-center gap-2.5">' +
@@ -785,6 +802,7 @@
               '<div class="min-w-0">' +
                 '<div class="truncate font-bold text-slate-900">' + escapeHtml(p.nama_bayi || '-') + '</div>' +
                 '<div class="truncate text-[11px] text-slate-500">' + escapeHtml(p.nama_ortu || '-') + ' · ' + escapeHtml(p.no_hp || '') + '</div>' +
+                alergiBadge +
               '</div>' +
             '</div>' +
           '</td>' +
@@ -805,7 +823,8 @@
               (isAdmin() && k.status !== 'Batal'
                 ? '<button onclick="openCashierModal(\'' + escapeHtml(k.id) + '\')" class="rounded-lg bg-emerald-50 px-2.5 py-1.5 text-[11px] font-semibold text-emerald-700 ring-1 ring-inset ring-emerald-200 transition hover:bg-emerald-100">Kasir</button>'
                 : '') +
-              '<a href="https://wa.me/' + escapeHtml(normalizePhone(p.no_hp)) + '?text=' + encodeURIComponent(waReminder) + '" target="_blank" rel="noopener" class="rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-[11px] font-semibold text-slate-600 transition hover:bg-slate-50">WA</a>' +
+              '<a href="https://wa.me/' + escapeHtml(normalizePhone(p.no_hp)) + '?text=' + encodeURIComponent(waReminder) + '" target="_blank" rel="noopener" class="rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-[11px] font-semibold text-slate-600 transition hover:bg-slate-50">' + (isKontrolReminder ? 'WA Kontrol' : 'WA') + '</a>' +
+              '<button onclick="openRiwayatModal(\'' + escapeHtml(k.pasien_id) + '\')" class="rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-[11px] font-semibold text-slate-600 transition hover:bg-slate-50">Riwayat</button>' +
             '</div>' +
           '</td>' +
         '</tr>'
@@ -836,6 +855,12 @@
     $('soapP').value = k.plan || '';
     $('ermStatus').value = k.status === 'Baru' ? 'Screening TTV' : k.status;
     $('ermTherapistName').value = k.terapis || (state.user ? state.user.nama : '');
+    $('ermKontrol').value = k.kontrol_berikut || '';
+
+    // Peringatan alergi: pasien dengan alergi harus terlihat sebelum tindakan
+    var alergiBox = $('ermAlergiBox');
+    $('ermAlergiText').textContent = p.alergi || '';
+    alergiBox.classList.toggle('hidden', !p.alergi);
 
     openModal('ermModal');
   };
@@ -860,6 +885,7 @@
       assessment: $('soapA').value.trim(),
       plan: $('soapP').value.trim(),
       catatan_treatment: k.catatan_treatment || '',
+      kontrol_berikut: $('ermKontrol').value,
     };
 
     var restoreBtnBusy = setBtnBusy(e.target.querySelector('button[type="submit"]'), 'Menyimpan...');
@@ -872,6 +898,90 @@
       restoreBtnBusy();
       showToast('Gagal simpan: ' + err.message, true);
     });
+  };
+
+  window.setAssessmentChip = function (text) {
+    var el = $('soapA');
+    el.value = text;
+    el.focus();
+  };
+
+  /* Riwayat tumbuh kembang: BB/TB/LK per kunjungan + selisih antar kunjungan. */
+  window.openRiwayatModal = function (pasienId) {
+    var p = patientById(pasienId) || {};
+    var visits = ((state.snap && state.snap.kunjungan) || []).filter(function (k) {
+      return k.pasien_id === pasienId && k.status !== 'Batal';
+    }).sort(function (a, b) { return String(a.tanggal).localeCompare(String(b.tanggal)); });
+    var rows = visits.filter(function (k) { return k.bb || k.tb || k.lk; });
+
+    $('riwayatSub').textContent = (p.id || '') + ' • ' + (p.nama_bayi || '') + ' · ' + (p.nama_ortu || '-') + ' · ' + formatAge(p.tgl_lahir);
+
+    if (!rows.length) {
+      $('riwayatBody').innerHTML = '<p class="rounded-xl bg-slate-50 px-3 py-6 text-center text-slate-500">Belum ada data BB/TB/LK untuk pasien ini.</p>';
+      openModal('riwayatModal');
+      return;
+    }
+
+    var html = '<div class="overflow-hidden rounded-xl ring-1 ring-slate-200"><table class="w-full text-[11px]">' +
+      '<thead><tr class="bg-slate-50 text-left text-slate-500">' +
+        '<th class="px-2.5 py-2 font-semibold">Tanggal</th>' +
+        '<th class="px-2 py-2 font-semibold">BB</th>' +
+        '<th class="px-2 py-2 font-semibold">TB</th>' +
+        '<th class="px-2 py-2 font-semibold">LK</th>' +
+      '</tr></thead><tbody>';
+
+    var prev = { bb: '', tb: '', lk: '' };
+    rows.forEach(function (k) {
+      html += '<tr class="border-t border-slate-100">' +
+        '<td class="px-2.5 py-2 whitespace-nowrap text-slate-600">' + escapeHtml(formatTanggalSingkat(k.tanggal)) + '</td>' +
+        '<td class="px-2 py-2 font-semibold text-slate-800">' + deltaCell_(k.bb, prev.bb) + ' kg</td>' +
+        '<td class="px-2 py-2 font-semibold text-slate-800">' + deltaCell_(k.tb, prev.tb) + ' cm</td>' +
+        '<td class="px-2 py-2 font-semibold text-slate-800">' + deltaCell_(k.lk, prev.lk) + ' cm</td>' +
+      '</tr>';
+      prev = { bb: k.bb || prev.bb, tb: k.tb || prev.tb, lk: k.lk || prev.lk };
+    });
+
+    html += '</tbody></table></div>' +
+      '<p class="mt-2 text-[11px] text-slate-500">Angka kecil di tiap sel = selisih dari kunjungan sebelumnya yang punya data.</p>';
+    $('riwayatBody').innerHTML = html;
+    openModal('riwayatModal');
+  };
+
+  function deltaCell_(cur, prev) {
+    var n = Number(cur);
+    if (!cur || !isFinite(n) || n <= 0) return '<span class="text-slate-400">-</span>';
+    var pv = Number(prev);
+    var out = n.toFixed(1);
+    if (prev && isFinite(pv) && pv > 0) {
+      var diff = n - pv;
+      if (Math.abs(diff) >= 0.05) {
+        out += ' <span class="' + (diff > 0 ? 'text-emerald-600' : 'text-rose-600') + '">' +
+          (diff > 0 ? '+' : '') + diff.toFixed(1) + '</span>';
+      }
+    }
+    return out;
+  }
+
+  window.printRiwayatTumbuh = function () {
+    var body = $('riwayatBody').innerHTML;
+    if (!body) return;
+    var w = window.open('', '_blank', 'width=720,height=840');
+    if (!w) {
+      showToast('Pop-up diblokir browser. Izinkan pop-up untuk mencetak.', true);
+      return;
+    }
+    w.document.write(
+      '<html><head><title>Riwayat Tumbuh Kembang</title>' +
+      '<style>body{font-family:sans-serif;padding:28px;color:#0f172a;line-height:1.5}h2{margin:0 0 4px;color:#0369a1}table{width:100%;border-collapse:collapse;margin:12px 0}td,th{border:1px solid #cbd5e1;padding:8px;text-align:left;font-size:13px}th{background:#f1f5f9}.sub{font-size:12px;color:#475569;margin-bottom:14px}</style>' +
+      '</head><body>' +
+      '<h2>' + escapeHtml(state.businessName) + ' · Riwayat Tumbuh Kembang</h2>' +
+      '<div class="sub">' + escapeHtml($('riwayatSub').textContent) + '</div>' +
+      body +
+      '<div style="margin-top:32px;text-align:center;font-size:12px;">Terapis / Bidan,<br><br><br>( ____________________ )</div>' +
+      '</body></html>'
+    );
+    w.document.close();
+    setTimeout(function () { w.focus(); w.print(); }, 250);
   };
 
   /* ======================================================================

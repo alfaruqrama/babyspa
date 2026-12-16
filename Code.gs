@@ -43,6 +43,7 @@ var APP = {
         'status', 'keluhan', 'subjektif', 'bb', 'tb', 'lk', 'suhu', 'objektif',
         'assessment', 'plan', 'catatan_treatment', 'harga', 'diskon', 'total',
         'status_bayar', 'metode_bayar', 'dibayar_pada', 'dibuat', 'diubah',
+        'kontrol_berikut',
       ],
     },
     stok: {
@@ -216,7 +217,20 @@ function getSheet_(key) {
     sheet.setFrozenRows(1);
     seedInitialSheet_(key, sheet);
   }
+  syncHeaders_(key, sheet);
   return sheet;
+}
+
+/** Menambahkan nama kolom baru ke baris 1 sheet lama tanpa menimpa yang sudah ada. */
+function syncHeaders_(key, sheet) {
+  var def = APP.sheets[key];
+  if (sheet.getLastRow() === 0) return;
+  var width = Math.max(sheet.getLastColumn(), 1);
+  var current = sheet.getRange(1, 1, 1, width).getValues()[0];
+  for (var c = 0; c < def.headers.length; c++) {
+    if (String(current[c] || '').trim()) continue;
+    sheet.getRange(1, c + 1).setValue(def.headers[c]).setFontWeight('bold').setBackground('#e0f2fe');
+  }
 }
 
 function seedInitialSheet_(key, sheet) {
@@ -388,7 +402,7 @@ function parsePositiveNumber_(val, label) {
 
 function normalizeCell_(header, val) {
   if (val instanceof Date) {
-    if (header === 'tanggal' || header === 'tgl_lahir') {
+    if (header === 'tanggal' || header === 'tgl_lahir' || header === 'kontrol_berikut') {
       return Utilities.formatDate(val, APP.tz, 'yyyy-MM-dd');
     }
     return Utilities.formatDate(val, APP.tz, 'yyyy-MM-dd HH:mm:ss');
@@ -417,7 +431,7 @@ function serializeCell_(header, val) {
   if (typeof val === 'number') return isFinite(val) ? val : 0;
 
   var str = String(val);
-  var textPrefixCols = ['tanggal', 'tgl_lahir', 'jam', 'no_hp', 'dibuat', 'diubah', 'dibayar_pada'];
+  var textPrefixCols = ['tanggal', 'tgl_lahir', 'jam', 'no_hp', 'dibuat', 'diubah', 'dibayar_pada', 'kontrol_berikut'];
   if (textPrefixCols.indexOf(header) !== -1 && str !== '') {
     return "'" + str;
   }
@@ -647,6 +661,7 @@ function handlePublicBook_(payload) {
     assessment: '',
     plan: '',
     catatan_treatment: '',
+    kontrol_berikut: '',
     harga: Number(layanan.harga || 0),
     diskon: 0,
     total: Number(layanan.harga || 0),
@@ -783,6 +798,7 @@ function handleKunjunganSave_(payload, session) {
       assessment: String(item.assessment || '').trim(),
       plan: String(item.plan || '').trim(),
       catatan_treatment: String(item.catatan_treatment || '').trim(),
+      kontrol_berikut: String(item.kontrol_berikut || '').trim(),
       diubah: now,
     });
   }
@@ -827,6 +843,7 @@ function handleKunjunganSave_(payload, session) {
     assessment: '',
     plan: '',
     catatan_treatment: '',
+    kontrol_berikut: '',
     harga: Number(layanan.harga || 0),
     diskon: 0,
     total: Number(layanan.harga || 0),

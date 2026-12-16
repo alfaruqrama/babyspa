@@ -562,6 +562,10 @@
       <form onsubmit="saveErmExamination(event)" class="space-y-4 text-xs">
         <input type="hidden" id="ermBookingId" />
 
+        <div id="ermAlergiBox" class="hidden rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700">
+          ⚠ Alergi pasien: <span id="ermAlergiText"></span>
+        </div>
+
         <div class="rounded-xl border border-sky-100 bg-sky-50/50 p-3.5">
           <div class="mb-2 font-bold text-sky-800">A. Tanda Vital (TTV) &amp; Pertumbuhan Bayi</div>
           <div class="grid grid-cols-2 gap-3 sm:grid-cols-4">
@@ -595,6 +599,13 @@
           </div>
           <div>
             <label class="mb-1 block font-semibold text-slate-700">A · Assessment (Evaluasi Sesi)</label>
+            <div class="mb-1.5 flex flex-wrap gap-1.5">
+              <button type="button" onclick="setAssessmentChip('Sehat, layak Baby Spa')" class="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 ring-1 ring-emerald-200 hover:bg-emerald-100">Sehat</button>
+              <button type="button" onclick="setAssessmentChip('Ruam popok ringan')" class="rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-700 ring-1 ring-amber-200 hover:bg-amber-100">Ruam Popok</button>
+              <button type="button" onclick="setAssessmentChip('Kembung, perlu pijat ILU')" class="rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-700 ring-1 ring-amber-200 hover:bg-amber-100">Kembung</button>
+              <button type="button" onclick="setAssessmentChip('Batuk pilek ringan, sesi dijadwalkan ulang')" class="rounded-full bg-rose-50 px-2 py-0.5 text-[10px] font-semibold text-rose-700 ring-1 ring-rose-200 hover:bg-rose-100">Batuk Pilek</button>
+              <button type="button" onclick="setAssessmentChip('Suhu di atas 37,5°C, sesi ditunda')" class="rounded-full bg-rose-50 px-2 py-0.5 text-[10px] font-semibold text-rose-700 ring-1 ring-rose-200 hover:bg-rose-100">Kendala TTV</button>
+            </div>
             <textarea id="soapA" rows="2" placeholder="Contoh: Bayi sehat, layak mengikuti Baby Swim 15 mnt + Massage" class="w-full rounded-lg border border-slate-300 p-2"></textarea>
           </div>
           <div>
@@ -618,6 +629,10 @@
             <label class="mb-1 block font-semibold text-slate-700">Nama Terapis / Bidan Pemeriksa</label>
             <input type="text" id="ermTherapistName" placeholder="Contoh: Bd. Maya, S.Keb" class="w-full rounded-lg border border-slate-300 px-3 py-2" />
           </div>
+          <div>
+            <label class="mb-1 block font-semibold text-slate-700">Kontrol Berikutnya (opsional)</label>
+            <input type="date" id="ermKontrol" class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2" />
+          </div>
         </div>
 
         <div class="flex flex-wrap justify-between gap-2 border-t border-slate-100 pt-3">
@@ -629,6 +644,26 @@
           </div>
         </div>
       </form>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL RIWAYAT TUMBUH KEMBANG                                          -->
+  <!-- ===================================================================== -->
+  <div id="riwayatModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 p-4">
+    <div class="max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-2xl bg-white p-5 shadow-xl sm:p-6">
+      <div class="mb-3 flex items-start justify-between border-b border-slate-100 pb-3">
+        <div>
+          <h3 class="text-base font-bold text-slate-800">Riwayat Tumbuh Kembang</h3>
+          <p id="riwayatSub" class="text-xs text-slate-500"></p>
+        </div>
+        <button onclick="closeModal('riwayatModal')" class="rounded-lg p-1 text-slate-500 hover:bg-slate-100 hover:text-slate-700" aria-label="Tutup"><span aria-hidden="true">✕</span></button>
+      </div>
+      <div id="riwayatBody" class="text-xs"></div>
+      <div class="mt-4 flex justify-end gap-2 border-t border-slate-100 pt-3">
+        <button type="button" onclick="closeModal('riwayatModal')" class="rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50">Tutup</button>
+        <button type="button" onclick="printRiwayatTumbuh()" class="rounded-xl bg-sky-600 px-4 py-2 text-xs font-semibold text-white hover:bg-sky-700">Cetak</button>
+      </div>
     </div>
   </div>
 
