@@ -21,19 +21,26 @@
 
   var TOKEN_KEY = 'bs_token';
 
+  // URL deployment GAS (access: Anyone). Dipakai saat frontend dihosting di luar GAS (CF Pages).
+  // Ganti bila URL /exec deployment berubah.
+  var GAS_API = 'https://script.google.com/macros/s/AKfycbwtSyVZT-09GjyDn5urojB6EglzUk9P48YZOUXK6eePVauUydmHwWq9gmFejxGMSqo6/exec';
+  var jsonpSeq = 0;
+
   /* ======================================================================
    * HELPERS
    * ==================================================================== */
   function $(id) { return document.getElementById(id); }
 
   function rpc(action, payload) {
+    var body = payload || {};
+    if (state.token && body.token === undefined) body.token = state.token;
+    // Di dalam GAS / preview lokal: pakai google.script.run. Di CF Pages: HTTP ke GAS_API.
+    if (window.google && google.script && google.script.run) return rpcGas_(action, body);
+    return rpcHttp_(action, body);
+  }
+
+  function rpcGas_(action, body) {
     return new Promise(function (resolve, reject) {
-      if (!window.google || !google.script || !google.script.run) {
-        reject(new Error('google.script.run tidak tersedia.'));
-        return;
-      }
-      var body = payload || {};
-      if (state.token && body.token === undefined) body.token = state.token;
       google.script.run
         .withSuccessHandler(function (res) {
           if (res && res.ok) {
@@ -49,6 +56,48 @@
         })
         .rpc(action, body);
     });
+  }
+
+  function rpcHttp_(action, body) {
+    return new Promise(function (resolve, reject) {
+      function handle(res) {
+        if (res && res.ok) {
+          resolve(res.data);
+        } else {
+          var err = new Error((res && res.error) || 'Permintaan gagal.');
+          err.code = res && res.code;
+          reject(err);
+        }
+      }
+      fetch(GAS_API, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({ action: action, payload: body }),
+      }).then(function (r) {
+        return r.json();
+      }).then(handle, function () {
+        rpcJsonp_(action, body, handle);
+      });
+    });
+  }
+
+  // Fallback bila CORS memblokir fetch ke GAS.
+  function rpcJsonp_(action, body, done) {
+    var cb = '__bsCb' + (++jsonpSeq);
+    var script = document.createElement('script');
+    function cleanup() {
+      try { delete window[cb]; } catch (e) { window[cb] = undefined; }
+      if (script.parentNode) script.parentNode.removeChild(script);
+    }
+    window[cb] = function (res) { cleanup(); done(res); };
+    script.onerror = function () {
+      cleanup();
+      done({ ok: false, error: 'Gagal menghubungi server.' });
+    };
+    script.src = GAS_API + '?action=' + encodeURIComponent(action) +
+      '&payload=' + encodeURIComponent(JSON.stringify(body || {})) +
+      '&callback=' + cb;
+    document.head.appendChild(script);
   }
 
   /* Tombol sibuk: cegah klik ganda selama rpc berjalan, pulihkan setelah selesai/gagal. */

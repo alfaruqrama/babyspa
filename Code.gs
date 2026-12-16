@@ -67,7 +67,15 @@ var SS_CACHE_ = null;
 // ENTRY POINT WEB APP & TEMPLATE HELPER
 // =========================================================================
 
-function doGet() {
+function doGet(e) {
+  var p = (e && e.parameter) || {};
+  if (p.action) {
+    var payload = {};
+    if (p.payload) {
+      try { payload = JSON.parse(p.payload); } catch (err) { payload = {}; }
+    }
+    return jsonOut_(rpc(p.action, payload), p.callback);
+  }
   var tpl;
   try {
     tpl = HtmlService.createTemplateFromFile('Index');
@@ -78,6 +86,27 @@ function doGet() {
     .setTitle(APP.businessName + ': Reservasi Online & Portal Staf')
     .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL)
     .addMetaTag('viewport', 'width=device-width, initial-scale=1');
+}
+
+// Endpoint JSON untuk frontend yang dihosting di luar GAS (mis. Cloudflare Pages).
+// Body dikirim sebagai text/plain agar tak memicu preflight OPTIONS yang tak didukung GAS.
+function doPost(e) {
+  var body;
+  try {
+    body = JSON.parse((e && e.postData && e.postData.contents) || '{}');
+  } catch (err) {
+    return jsonOut_({ ok: false, error: 'Body bukan JSON valid.', code: 'BAD_REQUEST' });
+  }
+  return jsonOut_(rpc(body.action, body.payload));
+}
+
+function jsonOut_(res, callback) {
+  var json = JSON.stringify(res);
+  if (callback && /^[A-Za-z_$][\w$]*$/.test(callback)) {
+    return ContentService.createTextOutput(callback + '(' + json + ')')
+      .setMimeType(ContentService.MimeType.JAVASCRIPT);
+  }
+  return ContentService.createTextOutput(json).setMimeType(ContentService.MimeType.JSON);
 }
 
 function include(filename) {

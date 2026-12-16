@@ -1,2 +1,3 @@
 # Generated preview (rebuild: python3 -I dev/build-preview.py)
 dev/preview.html
+dist/
