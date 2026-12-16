@@ -159,6 +159,13 @@
     return Number(m[3]) + ' ' + bulan[Number(m[2]) - 1] + ' ' + m[1];
   }
 
+  function localStamp_() {
+    var d = new Date();
+    function pad(n) { return (n < 10 ? '0' : '') + n; }
+    return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) +
+      ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes()) + ':' + pad(d.getSeconds());
+  }
+
   function normalizePhone(phone) {
     var d = String(phone || '').replace(/\D/g, '');
     if (d.startsWith('0')) d = '62' + d.slice(1);
@@ -856,11 +863,19 @@
     $('ermStatus').value = k.status === 'Baru' ? 'Screening TTV' : k.status;
     $('ermTherapistName').value = k.terapis || (state.user ? state.user.nama : '');
     $('ermKontrol').value = k.kontrol_berikut || '';
+    $('ermConsent').checked = String(k.consent || '') === 'Ya';
+    $('ermConsentBy').value = k.consent_oleh || '';
+    $('ermConsentAt').textContent = k.consent_pada
+      ? formatTanggalSingkat(String(k.consent_pada).slice(0, 10)) + ' ' + String(k.consent_pada).slice(11, 16)
+      : 'Belum disetujui';
 
     // Peringatan alergi: pasien dengan alergi harus terlihat sebelum tindakan
     var alergiBox = $('ermAlergiBox');
     $('ermAlergiText').textContent = p.alergi || '';
     alergiBox.classList.toggle('hidden', !p.alergi);
+
+    state.ermTumbuh = { lahir: p.tgl_lahir || '', sex: p.jenis_kelamin || '', tanggal: k.tanggal };
+    renderErmZ();
 
     openModal('ermModal');
   };
@@ -870,6 +885,7 @@
     var id = $('ermBookingId').value;
     var k = visitById(id);
     if (!k) return;
+    var p = patientById(k.pasien_id) || {};
 
     var payload = {
       id: id,
@@ -886,6 +902,13 @@
       plan: $('soapP').value.trim(),
       catatan_treatment: k.catatan_treatment || '',
       kontrol_berikut: $('ermKontrol').value,
+      consent: $('ermConsent').checked ? 'Ya' : '',
+      consent_oleh: $('ermConsent').checked
+        ? ($('ermConsentBy').value.trim() || k.consent_oleh || p.nama_ortu || '')
+        : '',
+      consent_pada: $('ermConsent').checked
+        ? (k.consent_pada || localStamp_())
+        : '',
     };
 
     var restoreBtnBusy = setBtnBusy(e.target.querySelector('button[type="submit"]'), 'Menyimpan...');
@@ -898,6 +921,25 @@
       restoreBtnBusy();
       showToast('Gagal simpan: ' + err.message, true);
     });
+  };
+
+  /* Status z WHO langsung saat TTV diisi (0-24 bulan). */
+  window.renderErmZ = function () {
+    var box = $('ermZBox');
+    var ctx = state.ermTumbuh || {};
+    if (!box) return;
+    var umur = monthsBetween_(ctx.lahir, ctx.tanggal);
+    if (umur === null || umur > 24) {
+      box.innerHTML = umur === null
+        ? '<span class="text-slate-400">Tanggal lahir pasien belum diisi, status z WHO tidak bisa dihitung.</span>'
+        : '';
+      return;
+    }
+    var html = '<span class="font-semibold text-slate-500">Umur ' + umur + ' bln:</span>' +
+      whoBadge_('wfa', whoZScore_('wfa', ctx.sex, umur, $('ttvWeight').value)) +
+      whoBadge_('lhfa', whoZScore_('lhfa', ctx.sex, umur, $('ttvHeight').value)) +
+      whoBadge_('hcfa', whoZScore_('hcfa', ctx.sex, umur, $('ttvHead').value));
+    box.innerHTML = html;
   };
 
   window.setAssessmentChip = function (text) {
@@ -928,21 +970,39 @@
         '<th class="px-2 py-2 font-semibold">BB</th>' +
         '<th class="px-2 py-2 font-semibold">TB</th>' +
         '<th class="px-2 py-2 font-semibold">LK</th>' +
+        '<th class="px-2 py-2 font-semibold">Status (z WHO)</th>' +
       '</tr></thead><tbody>';
 
     var prev = { bb: '', tb: '', lk: '' };
+    var sex = p.jenis_kelamin;
     rows.forEach(function (k) {
+      var umur = p.tgl_lahir ? monthsBetween_(p.tgl_lahir, k.tanggal) : null;
+      var z = umur === null ? '-' : whoBadge_('wfa', whoZScore_('wfa', sex, umur, k.bb)) +
+        whoBadge_('lhfa', whoZScore_('lhfa', sex, umur, k.tb)) +
+        whoBadge_('hcfa', whoZScore_('hcfa', sex, umur, k.lk));
       html += '<tr class="border-t border-slate-100">' +
-        '<td class="px-2.5 py-2 whitespace-nowrap text-slate-600">' + escapeHtml(formatTanggalSingkat(k.tanggal)) + '</td>' +
+        '<td class="px-2.5 py-2 whitespace-nowrap text-slate-600">' + escapeHtml(formatTanggalSingkat(k.tanggal)) +
+          (umur === null ? '' : ' <span class="text-slate-400">' + umur + ' bln</span>') + '</td>' +
         '<td class="px-2 py-2 font-semibold text-slate-800">' + deltaCell_(k.bb, prev.bb) + ' kg</td>' +
         '<td class="px-2 py-2 font-semibold text-slate-800">' + deltaCell_(k.tb, prev.tb) + ' cm</td>' +
         '<td class="px-2 py-2 font-semibold text-slate-800">' + deltaCell_(k.lk, prev.lk) + ' cm</td>' +
+        '<td class="px-2 py-2"><div class="flex flex-wrap gap-1">' + (z || '-') + '</div></td>' +
       '</tr>';
       prev = { bb: k.bb || prev.bb, tb: k.tb || prev.tb, lk: k.lk || prev.lk };
     });
 
-    html += '</tbody></table></div>' +
-      '<p class="mt-2 text-[11px] text-slate-500">Angka kecil di tiap sel = selisih dari kunjungan sebelumnya yang punya data.</p>';
+    html += '</tbody></table></div>';
+
+    if (p.tgl_lahir) {
+      var charts = growthChart_('BB', 'kg', rows, p.tgl_lahir, 'bb', 'wfa', sex) +
+        growthChart_('TB', 'cm', rows, p.tgl_lahir, 'tb', 'lhfa', sex) +
+        growthChart_('LK', 'cm', rows, p.tgl_lahir, 'lk', 'hcfa', sex);
+      if (charts) html += '<div class="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-3">' + charts + '</div>';
+    }
+
+    html += '<p class="mt-2 text-[11px] text-slate-500">Angka kecil di tiap sel = selisih dari kunjungan sebelumnya yang punya data. Status z memakai WHO Child Growth Standards 0-24 bulan' +
+      (p.jenis_kelamin === 'L' || p.jenis_kelamin === 'P' ? '' : ' (jenis kelamin belum diisi, dipakai tabel laki-laki)') +
+      '. Garis putus-putus = median dan -2SD/+2SD WHO.</p>';
     $('riwayatBody').innerHTML = html;
     openModal('riwayatModal');
   };
@@ -960,6 +1020,150 @@
       }
     }
     return out;
+  }
+
+  function monthsBetween_(lahirIso, iso) {
+    var a = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(lahirIso || ''));
+    var b = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso || ''));
+    if (!a || !b) return null;
+    var m = (Number(b[1]) - Number(a[1])) * 12 + (Number(b[2]) - Number(a[2]));
+    if (Number(b[3]) < Number(a[3])) m -= 1;
+    return m < 0 ? null : m;
+  }
+
+  /* LMS WHO Child Growth Standards, sampel bulanan 0-24 (sumber: WHO anthro).
+     ponytail: snapshot bulanan + interpolasi linear; cek per hari kalau nanti butuh preterm. */
+  var WHO_MONTH_DAYS = [0,30,61,91,122,152,183,213,244,274,305,335,366,396,427,457,488,518,549,579,610,640,671,701,731];
+  var WHO_LMS = {
+    wfaL: [[0.3487,3.3464,0.146],[0.2303,4.4525,0.1341],[0.1969,5.5714,0.1238],[0.174,6.369,0.1173],[0.1551,7.0069,0.1131],[0.1396,7.5077,0.1108],[0.1256,7.9389,0.1096],[0.1134,8.2963,0.109],[0.1019,8.62,0.1088],[0.0917,8.9019,0.1088],[0.0818,9.1701,0.1089],[0.0729,9.4136,0.1091],[0.0642,9.6535,0.1093],[0.0563,9.8772,0.1095],[0.0484,10.1015,0.1098],[0.0412,10.3139,0.1101],[0.0341,10.5297,0.1104],[0.0274,10.7357,0.1108],[0.0208,10.9461,0.1112],[0.0147,11.1476,0.1117],[0.0085,11.3545,0.1121],[0.0027,11.554,0.1126],[-0.003,11.7595,0.1132],[-0.0085,11.9576,0.1137],[-0.0137,12.1548,0.1143]],
+    wfaP: [[0.3809,3.2322,0.1417],[0.1727,4.1716,0.1374],[0.0959,5.1315,0.13],[0.0407,5.8393,0.1262],[-0.0053,6.428,0.124],[-0.0428,6.8959,0.1227],[-0.0759,7.3016,0.122],[-0.1039,7.6416,0.1218],[-0.1292,7.9534,0.1218],[-0.1507,8.2259,0.122],[-0.1704,8.485,0.1222],[-0.1873,8.7207,0.1225],[-0.2027,8.9536,0.1227],[-0.216,9.1722,0.1228],[-0.2281,9.3932,0.1229],[-0.2385,9.6038,0.123],[-0.2481,9.8193,0.123],[-0.2564,10.0265,0.1231],[-0.2639,10.2392,0.1231],[-0.2705,10.444,0.1232],[-0.2764,10.6549,0.1232],[-0.2816,10.8589,0.1234],[-0.2864,11.0702,0.1235],[-0.2905,11.2753,0.1237],[-0.2942,11.4809,0.1239]],
+    lhfaL: [[1,49.8842,0.038],[1,54.6645,0.0356],[1,58.4384,0.0342],[1,61.4013,0.0333],[1,63.9041,0.0326],[1,65.8912,0.032],[1,67.6435,0.0317],[1,69.1615,0.0314],[1,70.6224,0.0312],[1,71.9714,0.0312],[1,73.3075,0.0312],[1,74.5464,0.0313],[1,75.7781,0.0314],[1,76.9304,0.0315],[1,78.0817,0.0318],[1,79.1613,0.032],[1,80.2459,0.0322],[1,81.2677,0.0325],[1,82.2955,0.0328],[1,83.2637,0.0331],[1,84.2385,0.0334],[1,85.1594,0.0338],[1,86.0885,0.0341],[1,86.9682,0.0345],[1,87.1303,0.0351]],
+    lhfaP: [[1,49.1477,0.0379],[1,53.6326,0.0364],[1,57.0796,0.0357],[1,59.7773,0.0352],[1,62.1071,0.0349],[1,64.019,0.0346],[1,65.751,0.0345],[1,67.2842,0.0344],[1,68.7732,0.0344],[1,70.1463,0.0344],[1,71.5088,0.0345],[1,72.7788,0.0346],[1,74.0451,0.0348],[1,75.2297,0.035],[1,76.4146,0.0352],[1,77.5258,0.0353],[1,78.641,0.0356],[1,79.6904,0.0358],[1,80.7457,0.036],[1,81.7407,0.0362],[1,82.7436,0.0364],[1,83.6907,0.0367],[1,84.6459,0.0369],[1,85.5481,0.0371],[1,85.7299,0.0376]],
+    hcfaL: [[1,34.4618,0.0369],[1,37.2435,0.0314],[1,39.1349,0.03],[1,40.5008,0.0292],[1,41.6401,0.0287],[1,42.5524,0.0284],[1,43.3393,0.0282],[1,43.9791,0.028],[1,44.5384,0.028],[1,45.0007,0.0279],[1,45.4128,0.0279],[1,45.7593,0.0279],[1,46.0732,0.0279],[1,46.3421,0.0279],[1,46.591,0.0279],[1,46.809,0.0279],[1,47.0152,0.028],[1,47.1995,0.028],[1,47.3774,0.028],[1,47.5394,0.028],[1,47.6981,0.0281],[1,47.8446,0.0281],[1,47.9896,0.0281],[1,48.1242,0.0282],[1,48.2536,0.0282]],
+    hcfaP: [[1,33.8787,0.035],[1,36.5163,0.0321],[1,38.258,0.0317],[1,39.521,0.0314],[1,40.5895,0.0312],[1,41.454,0.031],[1,42.2079,0.0309],[1,42.8278,0.0308],[1,43.3753,0.0306],[1,43.8309,0.0305],[1,44.2396,0.0304],[1,44.5865,0.0304],[1,44.9037,0.0303],[1,45.1779,0.0302],[1,45.4334,0.0301],[1,45.6582,0.0301],[1,45.8716,0.03],[1,46.0633,0.0299],[1,46.249,0.0299],[1,46.419,0.0298],[1,46.5867,0.0298],[1,46.7426,0.0297],[1,46.8981,0.0297],[1,47.0436,0.0296],[1,47.1845,0.0296]]
+  };
+
+  function whoLms_(ind, sex, bulan) {
+    var tb = WHO_LMS[ind + (String(sex).toUpperCase() === 'P' ? 'P' : 'L')];
+    if (!tb) return null;
+    var m = Math.max(0, Math.min(24, Number(bulan) || 0));
+    var lo = Math.floor(m), hi = Math.min(24, lo + 1), f = m - lo;
+    var a = tb[lo], b = tb[hi];
+    return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f];
+  }
+
+  function whoZScore_(ind, sex, bulan, nilai) {
+    var lms = whoLms_(ind, sex, bulan);
+    var v = Number(nilai);
+    if (!lms || !v || !isFinite(v) || v <= 0) return null;
+    var L = lms[0], M = lms[1], S = lms[2];
+    var z = L === 0 ? Math.log(v / M) / S : (Math.pow(v / M, L) - 1) / (L * S);
+    return isFinite(z) ? Math.round(z * 100) / 100 : null;
+  }
+
+  function whoZValue_(ind, sex, bulan, z) {
+    var lms = whoLms_(ind, sex, bulan);
+    if (!lms) return null;
+    var L = lms[0], M = lms[1], S = lms[2];
+    return L === 0 ? M * Math.exp(S * z) : M * Math.pow(1 + L * S * z, 1 / L);
+  }
+
+  var WHO_LABEL = { wfa: 'BB/U', lhfa: 'TB/U', hcfa: 'LK/U' };
+
+  function whoStatus_(ind, z) {
+    if (z === null) return { teks: '-', tone: 'muted' };
+    if (ind === 'lhfa') {
+      if (z < -3) return { teks: 'Sangat pendek', tone: 'bad' };
+      if (z < -2) return { teks: 'Pendek', tone: 'warn' };
+      if (z > 3) return { teks: 'Tinggi', tone: 'warn' };
+      return { teks: 'Normal', tone: 'ok' };
+    }
+    if (ind === 'hcfa') {
+      if (z < -3) return { teks: 'Mikrosefali', tone: 'bad' };
+      if (z < -2) return { teks: 'Kecil', tone: 'warn' };
+      if (z > 2) return { teks: 'Besar', tone: 'warn' };
+      return { teks: 'Normal', tone: 'ok' };
+    }
+    if (z < -3) return { teks: 'Sangat kurang', tone: 'bad' };
+    if (z < -2) return { teks: 'Kurang', tone: 'warn' };
+    if (z > 3) return { teks: 'Obesitas', tone: 'warn' };
+    if (z > 2) return { teks: 'Risiko lebih', tone: 'warn' };
+    return { teks: 'Normal', tone: 'ok' };
+  }
+
+  function whoBadge_(ind, z) {
+    var st = whoStatus_(ind, z);
+    if (z === null) return '<span class="text-slate-400">-</span>';
+    var cls = st.tone === 'ok' ? 'bg-emerald-50 text-emerald-700'
+      : st.tone === 'warn' ? 'bg-amber-50 text-amber-700'
+      : 'bg-rose-50 text-rose-700';
+    return '<span class="mr-1 inline-block rounded-md px-1.5 py-0.5 text-[10px] font-semibold ' + cls + '">' +
+      WHO_LABEL[ind] + ' ' + (z > 0 ? '+' : '') + z.toFixed(1) + ' ' + st.teks + '</span>';
+  }
+
+  /* Grafik garis ringan (SVG inline, tanpa library) untuk satu indikator pertumbuhan. */
+  function growthChart_(label, unit, rows, lahir, key, ind, sex) {
+    var pts = [];
+    rows.forEach(function (k) {
+      var v = Number(k[key]);
+      if (!v || !isFinite(v) || v <= 0) return;
+      var m = monthsBetween_(lahir, k.tanggal);
+      if (m === null) return;
+      pts.push({ x: m, y: v });
+    });
+    if (pts.length < 2) return '';
+
+    var xs = pts.map(function (o) { return o.x; });
+    var xMin = Math.min.apply(null, xs), xMax = Math.max.apply(null, xs);
+    if (xMax === xMin) xMax = xMin + 1;
+
+    var refs = [];
+    if (ind && sex) {
+      [-2, 0, 2].forEach(function (z) {
+        var line = [];
+        for (var i = 0; i <= 6; i++) {
+          var m = xMin + (xMax - xMin) * i / 6;
+          var v = whoZValue_(ind, sex, m, z);
+          if (v && isFinite(v)) line.push({ x: m, y: v, z: z });
+        }
+        if (line.length > 1) refs.push(line);
+      });
+    }
+
+    var all = pts.slice();
+    refs.forEach(function (l) { all = all.concat(l); });
+    var ys = all.map(function (o) { return o.y; });
+    var yMin = Math.min.apply(null, ys), yMax = Math.max.apply(null, ys);
+    if (yMax === yMin) { yMax = yMin + 1; yMin = Math.max(0, yMin - 1); }
+    var padY = (yMax - yMin) * 0.1;
+    yMin = Math.max(0, yMin - padY); yMax = yMax + padY;
+
+    function px(x) { return 20 + (x - xMin) / (xMax - xMin) * 120; }
+    function py(y) { return 66 - (y - yMin) / (yMax - yMin) * 50; }
+
+    var coords = pts.map(function (o) {
+      return { px: px(o.x).toFixed(1), py: py(o.y).toFixed(1), v: o.y };
+    });
+    var line = coords.map(function (c) { return c.px + ',' + c.py; }).join(' ');
+    var refSvg = refs.map(function (l) {
+      return '<polyline fill="none" stroke="' + (l[0].z === 0 ? '#94a3b8' : '#cbd5e1') + '"' +
+        ' stroke-width="1" stroke-dasharray="3 2" points="' +
+        l.map(function (o) { return px(o.x).toFixed(1) + ',' + py(o.y).toFixed(1); }).join(' ') + '" />';
+    }).join('');
+
+    return '<div class="rounded-xl bg-white p-2 ring-1 ring-slate-200">' +
+      '<div class="mb-1 flex items-center justify-between text-[10px] font-semibold text-slate-500">' +
+        '<span>' + label + '</span><span>' + unit + '</span></div>' +
+      '<svg viewBox="0 0 160 78" class="h-20 w-full" role="img" aria-label="Grafik ' + label + ' per usia">' +
+        refSvg +
+        '<polyline fill="none" stroke="#467F52" stroke-width="2" stroke-linejoin="round" points="' + line + '" />' +
+        coords.map(function (c) {
+          return '<circle cx="' + c.px + '" cy="' + c.py + '" r="2.6" fill="#467F52" />' +
+            '<text x="' + c.px + '" y="' + (Number(c.py) - 5) + '" text-anchor="middle" font-size="7" fill="#334155">' + c.v + '</text>';
+        }).join('') +
+        '<text x="20" y="76" font-size="7" fill="#94a3b8">' + xMin + ' bln</text>' +
+        '<text x="140" y="76" font-size="7" fill="#94a3b8" text-anchor="end">' + xMax + ' bln</text>' +
+      '</svg></div>';
   }
 
   window.printRiwayatTumbuh = function () {
@@ -1043,6 +1247,18 @@
   /* ======================================================================
    * PRINT: RESUME & NOTA
    * ==================================================================== */
+  function resumeZText_(p, k) {
+    var umur = monthsBetween_(p.tgl_lahir, k.tanggal);
+    if (umur === null) return 'Tanggal lahir belum diisi';
+    var out = [];
+    [['wfa', 'BB/U', 'ttvWeight'], ['lhfa', 'TB/U', 'ttvHeight'], ['hcfa', 'LK/U', 'ttvHead']].forEach(function (it) {
+      var z = whoZScore_(it[0], p.jenis_kelamin, umur, $(it[2]).value);
+      if (z === null) return;
+      out.push(WHO_LABEL[it[0]] + ': z ' + (z > 0 ? '+' : '') + z.toFixed(2) + ' (' + whoStatus_(it[0], z).teks + ')');
+    });
+    return out.length ? escapeHtml(out.join(' · ')) : 'Belum ada data BB/TB/LK';
+  }
+
   window.printResumeDocument = function () {
     if (!state.activeVisit) return;
     var k = state.activeVisit;
@@ -1057,18 +1273,28 @@
       '<html><head><title>Resume E-RM ' + escapeHtml(p.id) + '</title>' +
       '<style>body{font-family:sans-serif;padding:28px;color:#0f172a;line-height:1.5}h2{margin:0 0 4px;color:#0369a1}table{width:100%;border-collapse:collapse;margin:12px 0}td,th{border:1px solid #cbd5e1;padding:8px;text-align:left;font-size:13px}.box{border:1px solid #cbd5e1;padding:10px;border-radius:8px;margin-bottom:10px;font-size:13px}</style>' +
       '</head><body>' +
-      '<h2>' + escapeHtml(state.businessName) + ' · Resume E-RM</h2>' +
+      '<h2>' + escapeHtml(state.businessName) + '</h2>' +
+      '<div style="font-size:12px;color:#475569;">Resume Rekam Medis · Baby Spa' + (state.adminWa ? ' · WA ' + escapeHtml(state.adminWa) : '') + '</div>' +
+      '<hr style="border:none;border-top:2px solid #0369a1;margin:8px 0 14px">' +
       '<div style="font-size:12px;color:#475569;margin-bottom:14px;">No. Rekam Medis: <strong>' + escapeHtml(p.id || '-') + '</strong> | Tanggal: ' + escapeHtml(k.tanggal) + ' (' + escapeHtml(k.jam) + ')</div>' +
       '<table><tr><th>Nama Bayi</th><td>' + escapeHtml(p.nama_bayi || '-') + '</td><th>Orang Tua</th><td>' + escapeHtml(p.nama_ortu || '-') + ' (' + escapeHtml(p.no_hp || '') + ')</td></tr>' +
-      '<tr><th>Layanan</th><td>' + escapeHtml(svc.nama || '-') + '</td><th>Pemeriksa</th><td>' + escapeHtml($('ermTherapistName').value || '-') + '</td></tr></table>' +
+      '<tr><th>Layanan</th><td>' + escapeHtml(svc.nama || '-') + '</td><th>Pemeriksa</th><td>' + escapeHtml($('ermTherapistName').value || '-') + '</td></tr>' +
+      '<tr><th>Alergi</th><td colspan="3">' + escapeHtml(p.alergi || 'Tidak ada') + '</td></tr>' +
+      '<tr><th>Kontrol Berikutnya</th><td colspan="3">' + escapeHtml($('ermKontrol').value || '-') + '</td></tr></table>' +
       '<h4>1. Screening Tanda Vital &amp; Pertumbuhan</h4>' +
       '<table><tr><th>Suhu</th><th>Berat Badan</th><th>Panjang Badan</th><th>Lingkar Kepala</th></tr>' +
-      '<tr><td>' + escapeHtml($('ttvTemp').value || '-') + ' °C</td><td>' + escapeHtml($('ttvWeight').value || '-') + ' kg</td><td>' + escapeHtml($('ttvHeight').value || '-') + ' cm</td><td>' + escapeHtml($('ttvHead').value || '-') + ' cm</td></tr></table>' +
+      '<tr><td>' + escapeHtml($('ttvTemp').value || '-') + ' °C</td><td>' + escapeHtml($('ttvWeight').value || '-') + ' kg</td><td>' + escapeHtml($('ttvHeight').value || '-') + ' cm</td><td>' + escapeHtml($('ttvHead').value || '-') + ' cm</td></tr>' +
+      '<tr><th colspan="4">Status Gizi (z WHO, umur ' + escapeHtml(String(monthsBetween_(p.tgl_lahir, k.tanggal))) + ' bulan)</th></tr>' +
+      '<tr><td colspan="4">' + resumeZText_(p, k) + '</td></tr></table>' +
       '<h4>2. Catatan Asesmen (SOAP)</h4>' +
       '<div class="box"><strong>S (Subjective):</strong> ' + escapeHtml($('soapS').value || '-') + '</div>' +
       '<div class="box"><strong>O (Objective):</strong> ' + escapeHtml($('soapO').value || '-') + '</div>' +
       '<div class="box"><strong>A (Assessment):</strong> ' + escapeHtml($('soapA').value || '-') + '</div>' +
       '<div class="box"><strong>P (Plan / Edukasi):</strong> ' + escapeHtml($('soapP').value || '-') + '</div>' +
+      '<h4>3. Persetujuan Orang Tua / Wali</h4>' +
+      '<div class="box">' + ($('ermConsent').checked
+        ? 'Disetujui oleh <strong>' + escapeHtml($('ermConsentBy').value || p.nama_ortu || '-') + '</strong> pada ' + escapeHtml($('ermConsentAt').textContent || '-')
+        : 'Belum ada persetujuan tercatat') + '</div>' +
       '<div style="margin-top:32px;display:flex;justify-content:space-between;font-size:12px;text-align:center;">' +
       '<div>Orang Tua / Wali,<br><br><br>( ' + escapeHtml(p.nama_ortu || '-') + ' )</div>' +
       '<div>Terapis / Bidan,<br><br><br>( ' + escapeHtml($('ermTherapistName').value || 'Terapis') + ' )</div></div>' +

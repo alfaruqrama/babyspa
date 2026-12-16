@@ -575,17 +575,18 @@
             </div>
             <div>
               <label class="mb-1 block font-semibold text-slate-700">Berat Badan (kg)</label>
-              <input type="number" step="0.1" id="ttvWeight" placeholder="7.8" class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5" />
+              <input type="number" step="0.1" id="ttvWeight" oninput="renderErmZ()" placeholder="7.8" class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5" />
             </div>
             <div>
               <label class="mb-1 block font-semibold text-slate-700">Panjang Badan (cm)</label>
-              <input type="number" step="0.1" id="ttvHeight" placeholder="68.5" class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5" />
+              <input type="number" step="0.1" id="ttvHeight" oninput="renderErmZ()" placeholder="68.5" class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5" />
             </div>
             <div>
               <label class="mb-1 block font-semibold text-slate-700">Lingkar Kepala (cm)</label>
-              <input type="number" step="0.1" id="ttvHead" placeholder="42.0" class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5" />
+              <input type="number" step="0.1" id="ttvHead" oninput="renderErmZ()" placeholder="42.0" class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5" />
             </div>
           </div>
+          <div id="ermZBox" class="mt-2 flex flex-wrap gap-1 text-[10px]"></div>
         </div>
 
         <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -632,6 +633,24 @@
           <div>
             <label class="mb-1 block font-semibold text-slate-700">Kontrol Berikutnya (opsional)</label>
             <input type="date" id="ermKontrol" class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2" />
+          </div>
+        </div>
+
+        <div class="rounded-xl border border-slate-200 bg-slate-50/60 p-3.5">
+          <div class="mb-2 font-bold text-slate-700">Persetujuan Orang Tua / Wali</div>
+          <label class="mb-2 flex items-start gap-2 font-medium text-slate-600">
+            <input type="checkbox" id="ermConsent" class="mt-0.5 h-4 w-4 rounded border-slate-300 text-sky-600" />
+            <span>Orang tua/wali menyetujui tindakan baby spa dan pemrosesan data pemeriksaan anak.</span>
+          </label>
+          <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div>
+              <label class="mb-1 block font-semibold text-slate-700">Nama Pemberi Persetujuan</label>
+              <input type="text" id="ermConsentBy" placeholder="Nama Bunda / Ayah / Wali" class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2" />
+            </div>
+            <div>
+              <label class="mb-1 block font-semibold text-slate-700">Waktu Persetujuan</label>
+              <div id="ermConsentAt" class="rounded-lg border border-slate-200 bg-white px-3 py-2 text-slate-500">Belum disetujui</div>
+            </div>
           </div>
         </div>
 

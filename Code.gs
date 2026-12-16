@@ -43,7 +43,7 @@ var APP = {
         'status', 'keluhan', 'subjektif', 'bb', 'tb', 'lk', 'suhu', 'objektif',
         'assessment', 'plan', 'catatan_treatment', 'harga', 'diskon', 'total',
         'status_bayar', 'metode_bayar', 'dibayar_pada', 'dibuat', 'diubah',
-        'kontrol_berikut',
+        'kontrol_berikut', 'consent', 'consent_oleh', 'consent_pada',
       ],
     },
     stok: {
@@ -431,7 +431,7 @@ function serializeCell_(header, val) {
   if (typeof val === 'number') return isFinite(val) ? val : 0;
 
   var str = String(val);
-  var textPrefixCols = ['tanggal', 'tgl_lahir', 'jam', 'no_hp', 'dibuat', 'diubah', 'dibayar_pada', 'kontrol_berikut'];
+  var textPrefixCols = ['tanggal', 'tgl_lahir', 'jam', 'no_hp', 'dibuat', 'diubah', 'dibayar_pada', 'kontrol_berikut', 'consent_pada'];
   if (textPrefixCols.indexOf(header) !== -1 && str !== '') {
     return "'" + str;
   }
@@ -662,6 +662,9 @@ function handlePublicBook_(payload) {
     plan: '',
     catatan_treatment: '',
     kontrol_berikut: '',
+    consent: '',
+    consent_oleh: '',
+    consent_pada: '',
     harga: Number(layanan.harga || 0),
     diskon: 0,
     total: Number(layanan.harga || 0),
@@ -799,6 +802,9 @@ function handleKunjunganSave_(payload, session) {
       plan: String(item.plan || '').trim(),
       catatan_treatment: String(item.catatan_treatment || '').trim(),
       kontrol_berikut: String(item.kontrol_berikut || '').trim(),
+      consent: String(item.consent || '').trim(),
+      consent_oleh: String(item.consent_oleh || '').trim(),
+      consent_pada: String(item.consent_pada || '').trim(),
       diubah: now,
     });
   }
@@ -844,6 +850,9 @@ function handleKunjunganSave_(payload, session) {
     plan: '',
     catatan_treatment: '',
     kontrol_berikut: '',
+    consent: '',
+    consent_oleh: '',
+    consent_pada: '',
     harga: Number(layanan.harga || 0),
     diskon: 0,
     total: Number(layanan.harga || 0),
