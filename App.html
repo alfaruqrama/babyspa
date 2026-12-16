@@ -932,7 +932,7 @@
     if (umur === null || umur > 24) {
       box.innerHTML = umur === null
         ? '<span class="text-slate-400">Tanggal lahir pasien belum diisi, status z WHO tidak bisa dihitung.</span>'
-        : '';
+        : '<span class="text-slate-400">Status z WHO tersedia untuk umur 0-24 bulan (pasien ' + umur + ' bulan).</span>';
       return;
     }
     var html = '<span class="font-semibold text-slate-500">Umur ' + umur + ' bln:</span>' +
@@ -964,7 +964,7 @@
       return;
     }
 
-    var html = '<div class="overflow-hidden rounded-xl ring-1 ring-slate-200"><table class="w-full text-[11px]">' +
+    var html = '<div class="overflow-hidden rounded-xl ring-1 ring-slate-200"><table class="stack-table w-full text-[11px]">' +
       '<thead><tr class="bg-slate-50 text-left text-slate-500">' +
         '<th class="px-2.5 py-2 font-semibold">Tanggal</th>' +
         '<th class="px-2 py-2 font-semibold">BB</th>' +
@@ -977,16 +977,16 @@
     var sex = p.jenis_kelamin;
     rows.forEach(function (k) {
       var umur = p.tgl_lahir ? monthsBetween_(p.tgl_lahir, k.tanggal) : null;
-      var z = umur === null ? '-' : whoBadge_('wfa', whoZScore_('wfa', sex, umur, k.bb)) +
+      var z = umur === null || umur > 24 ? '<span class="text-slate-400">-</span>' : whoBadge_('wfa', whoZScore_('wfa', sex, umur, k.bb)) +
         whoBadge_('lhfa', whoZScore_('lhfa', sex, umur, k.tb)) +
         whoBadge_('hcfa', whoZScore_('hcfa', sex, umur, k.lk));
       html += '<tr class="border-t border-slate-100">' +
-        '<td class="px-2.5 py-2 whitespace-nowrap text-slate-600">' + escapeHtml(formatTanggalSingkat(k.tanggal)) +
+        '<td data-primary class="px-2.5 py-2 whitespace-nowrap text-slate-600">' + escapeHtml(formatTanggalSingkat(k.tanggal)) +
           (umur === null ? '' : ' <span class="text-slate-400">' + umur + ' bln</span>') + '</td>' +
-        '<td class="px-2 py-2 font-semibold text-slate-800">' + deltaCell_(k.bb, prev.bb) + ' kg</td>' +
-        '<td class="px-2 py-2 font-semibold text-slate-800">' + deltaCell_(k.tb, prev.tb) + ' cm</td>' +
-        '<td class="px-2 py-2 font-semibold text-slate-800">' + deltaCell_(k.lk, prev.lk) + ' cm</td>' +
-        '<td class="px-2 py-2"><div class="flex flex-wrap gap-1">' + (z || '-') + '</div></td>' +
+        '<td data-label="BB" class="px-2 py-2 font-semibold text-slate-800">' + deltaCell_(k.bb, prev.bb) + ' kg</td>' +
+        '<td data-label="TB" class="px-2 py-2 font-semibold text-slate-800">' + deltaCell_(k.tb, prev.tb) + ' cm</td>' +
+        '<td data-label="LK" class="px-2 py-2 font-semibold text-slate-800">' + deltaCell_(k.lk, prev.lk) + ' cm</td>' +
+        '<td data-primary data-label="Status z" class="px-2 py-2"><div class="flex flex-wrap gap-1">' + (z || '-') + '</div></td>' +
       '</tr>';
       prev = { bb: k.bb || prev.bb, tb: k.tb || prev.tb, lk: k.lk || prev.lk };
     });

@@ -33,6 +33,13 @@ python3 -m http.server 4173 --directory dev
 
 Buka `http://localhost:4173/preview.html`. `dev/mock-rpc.js` meniru kontrak rpc dengan data di memori (27 layanan, 4 item stok, PIN seed). File preview tidak dikirim ke Apps Script.
 
+Uji regresi cepat:
+
+```bash
+node dev/test-aktif.js && node dev/test-busy.js && node dev/test-erm.js
+node dev/smoke-mobile.js   # Chrome headless 390px: login PIN, modal E-RM & riwayat, cek error JS + geser horizontal
+```
+
 ## Kontrak rpc
 
 Klien memanggil `google.script.run.rpc(action, payload)`; payload sesi menyertakan `token`. Respons berupa objek biasa (bukan string JSON):
