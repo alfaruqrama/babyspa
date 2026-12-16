@@ -154,6 +154,7 @@ function rpc(action, payload) {
     if (act === 'layanan.toggle') return ok_(withLock_(function() { return handleLayananToggle_(payload); }));
     if (act === 'keuangan.save') return ok_(withLock_(function() { return handleKeuanganSave_(payload, session); }));
     if (act === 'keuangan.delete') return ok_(withLock_(function() { return handleKeuanganDelete_(payload); }));
+    if (act === 'pasien.delete') return ok_(withLock_(function() { return handlePasienDelete_(payload); }));
     if (act === 'pengguna.save') return ok_(withLock_(function() { return handlePenggunaSave_(payload, session); }));
 
     return fail_('Aksi RPC tidak dikenali: ' + act, 'NOT_FOUND');
@@ -777,6 +778,34 @@ function handlePasienSave_(payload) {
     dibuat: nowIso_(),
   });
   return appendObject_('pasien', newObj);
+}
+
+/* Hapus pasien + (opsional) seluruh riwayat kunjungan & nota terkait.
+   payload.konfirmasi harus sama dengan ID pasien supaya klien tidak salah hapus. */
+function handlePasienDelete_(payload) {
+  var id = String(payload.id || '').trim();
+  if (!id) throw createError_('ID pasien wajib diisi.', 'BAD_REQUEST');
+  if (String(payload.konfirmasi || '').trim() !== id) {
+    throw createError_('Konfirmasi hapus tidak cocok. Kirim ulang ID pasien pada kolom konfirmasi.', 'BAD_REQUEST');
+  }
+  if (!readTable_('pasien').some(function(p) { return String(p.id) === id; })) {
+    throw createError_('Pasien tidak ditemukan.', 'NOT_FOUND');
+  }
+
+  var visits = readTable_('kunjungan').filter(function(k) { return String(k.pasien_id) === id; });
+  if (visits.length && !payload.hapus_kunjungan) {
+    throw createError_('Pasien masih punya ' + visits.length + ' kunjungan. Setujui hapus riwayat untuk melanjutkan.', 'CONFLICT');
+  }
+
+  var visitIds = visits.map(function(k) { return String(k.id); });
+  var nota = readTable_('keuangan').filter(function(t) {
+    return visitIds.indexOf(String(t.referensi_id)) !== -1;
+  });
+  nota.forEach(function(t) { deleteRowById_('keuangan', t.id); });
+  visits.forEach(function(k) { deleteRowById_('kunjungan', k.id); });
+  deleteRowById_('pasien', id);
+
+  return { deleted: true, kunjungan: visits.length, nota: nota.length };
 }
 
 function handleKunjunganSave_(payload, session) {

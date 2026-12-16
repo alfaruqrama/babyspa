@@ -112,6 +112,18 @@ const METRIK = `(() => {
   assert.ok(m.docW <= m.winW + 1, 'geser horizontal di dashboard: ' + JSON.stringify(m));
   console.log('OK: dashboard', masuk.barisAntrean + ' baris antrean');
 
+  // 2b. Filter tanggal kosong = semua tanggal (pasien hari lain ikut tampil)
+  const filter = await evalJs(`(() => {
+    const el = document.getElementById('filterDate');
+    const tanggal = Array.from(document.querySelectorAll('#adminDashboard .stack-table tbody tr td:first-child'))
+      .map((td) => td.textContent.trim().split(' ')[0]);
+    return { nilai: el.value, unik: Array.from(new Set(tanggal)).length, label: el.closest('div').querySelector('label').textContent.trim() };
+  })()`);
+  assert.strictEqual(filter.nilai, '', 'filter tanggal tidak boleh default ke hari ini');
+  assert.ok(/semua/i.test(filter.label), 'label filter tidak menjelaskan kosong = semua: ' + filter.label);
+  assert.ok(filter.unik > 1, 'antrean masih terbatas satu tanggal, ketemu ' + filter.unik + ' tanggal');
+  console.log('OK: filter tanggal kosong → ' + filter.unik + ' tanggal tampil');
+
   // 3. Modal riwayat tumbuh kembang
   await evalJs(`(() => {
     const tombol = Array.from(document.querySelectorAll('button')).find((b) => b.textContent.trim() === 'Riwayat');
@@ -165,6 +177,37 @@ const METRIK = `(() => {
   m = await evalJs(METRIK);
   assert.ok(m.docW <= m.winW + 1, 'geser horizontal di modal E-RM: ' + JSON.stringify(m));
   console.log('OK: modal E-RM → ' + erm.z);
+
+  // 4b. Hapus pasien / RM (admin, konfirmasi eksplisit)
+  await evalJs(`(() => {
+    document.querySelector('#ermModal [onclick*="closeModal"]').click();
+    switchErmSubTab('pasien');
+    return true;
+  })()`);
+  await sleep(500);
+  const hapus = await evalJs(`(() => {
+    const kartu = Array.from(document.querySelectorAll('#patientDirectoryContainer > div'));
+    const target = kartu[0];
+    const id = (target.textContent.match(/PSN-[0-9]{8}-[0-9]{3}/) || [])[0];
+    const tombol = Array.from(target.querySelectorAll('button')).find((b) => b.textContent.trim() === 'Hapus');
+    window.__pakaiConfirm = true;
+    window.confirm = () => true;
+    tombol.click();
+    return { id: id, adaTombol: !!tombol };
+  })()`);
+  await sleep(1500);
+  const setelahHapus = await evalJs(`(() => {
+    return {
+      sisa: document.querySelectorAll('#patientDirectoryContainer > div').length,
+      masihAda: document.getElementById('patientDirectoryContainer').innerHTML.includes(${'`'}${hapus.id}${'`'}),
+      toast: (document.querySelector('[id*="toast"]') || {}).textContent || ''
+    };
+  })()`);
+  assert.ok(hapus.adaTombol, 'tombol Hapus tidak ada di kartu pasien');
+  assert.ok(hapus.id, 'ID pasien tidak terbaca di kartu');
+  assert.ok(!setelahHapus.masihAda, 'pasien ' + hapus.id + ' masih tampil setelah dihapus');
+  assert.ok(setelahHapus.sisa < 3, 'jumlah kartu pasien tidak berkurang: ' + setelahHapus.sisa);
+  console.log('OK: hapus RM ' + hapus.id + ' → sisa ' + setelahHapus.sisa + ' kartu');
 
   // 5. Kembali ke desktop: tabel harus tetap tabel, bukan kartu
   await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });

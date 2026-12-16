@@ -36,7 +36,7 @@ Buka `http://localhost:4173/preview.html`. `dev/mock-rpc.js` meniru kontrak rpc 
 Uji regresi cepat:
 
 ```bash
-node dev/test-aktif.js && node dev/test-busy.js && node dev/test-erm.js
+node dev/test-aktif.js && node dev/test-busy.js && node dev/test-erm.js && node dev/test-pasien-hapus.js
 node dev/smoke-mobile.js   # Chrome headless 390px: login PIN, modal E-RM & riwayat, cek error JS + geser horizontal
 ```
 

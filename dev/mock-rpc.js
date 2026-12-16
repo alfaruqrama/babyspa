@@ -550,6 +550,22 @@
       return { deleted: true };
     },
 
+    'pasien.delete': function (payload, user) {
+      if (!isAdmin(requireSession(payload.token))) throw rpcError('Aksi ini hanya dapat diakses oleh Admin.', 'FORBIDDEN');
+      var id = String(payload.id || '').trim();
+      if (!id) throw rpcError('ID pasien wajib diisi.', 'BAD_REQUEST');
+      if (String(payload.konfirmasi || '').trim() !== id) throw rpcError('Konfirmasi hapus tidak cocok.', 'BAD_REQUEST');
+      if (!db.pasien.some(function (p) { return String(p.id) === id; })) throw rpcError('Pasien tidak ditemukan.', 'NOT_FOUND');
+      var visits = db.kunjungan.filter(function (k) { return String(k.pasien_id) === id; });
+      if (visits.length && !payload.hapus_kunjungan) throw rpcError('Pasien masih punya kunjungan.', 'CONFLICT');
+      var visitIds = visits.map(function (k) { return String(k.id); });
+      var nota = db.keuangan.filter(function (t) { return visitIds.indexOf(String(t.referensi_id)) !== -1; });
+      db.keuangan = db.keuangan.filter(function (t) { return nota.indexOf(t) === -1; });
+      db.kunjungan = db.kunjungan.filter(function (k) { return visitIds.indexOf(String(k.id)) === -1; });
+      db.pasien = db.pasien.filter(function (p) { return String(p.id) !== id; });
+      return { deleted: true, kunjungan: visits.length, nota: nota.length };
+    },
+
     'pengguna.save': function (payload, user) {
       var session = requireSession(payload.token);
       if (!isAdmin(session)) throw rpcError('Aksi ini hanya dapat diakses oleh Admin.', 'FORBIDDEN');

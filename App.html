@@ -283,7 +283,7 @@
     var dateInput = $('bookingDate');
     dateInput.min = today;
     dateInput.value = today;
-    $('filterDate').value = today;
+    $('filterDate').value = ''; // kosong = semua tanggal, biar pasien hari lain tetap kelihatan
 
     bootPublic();
 
@@ -1382,7 +1382,10 @@
                   '<div class="truncate text-sm font-bold text-slate-900">' + escapeHtml(p.nama_bayi) + '</div>' +
                   '<div class="truncate text-[11px] text-slate-500">Bunda ' + escapeHtml(p.nama_ortu) + ' · ' + escapeHtml(p.no_hp || '-') + '</div>' +
                 '</div>' +
-                '<button onclick="openPatientModal(\'' + escapeHtml(p.id) + '\')" class="shrink-0 rounded-lg border border-slate-300 bg-white px-2.5 py-1 font-semibold text-slate-600 transition hover:bg-slate-50">Ubah</button>' +
+                '<div class="flex shrink-0 gap-1.5">' +
+                  '<button onclick="openPatientModal(\'' + escapeHtml(p.id) + '\')" class="rounded-lg border border-slate-300 bg-white px-2.5 py-1 font-semibold text-slate-600 transition hover:bg-slate-50">Ubah</button>' +
+                  (isAdmin() ? '<button onclick="deletePatient(\'' + escapeHtml(p.id) + '\')" class="rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1 font-semibold text-rose-700 transition hover:bg-rose-100">Hapus</button>' : '') +
+                '</div>' +
               '</div>' +
               '<div class="mt-2 flex flex-wrap items-center gap-1.5">' +
                 '<span class="rounded-md bg-sky-50 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-sky-700 ring-1 ring-inset ring-sky-100">' + escapeHtml(p.id) + '</span>' +
@@ -1399,6 +1402,30 @@
         '</div>'
       );
     }).join('');
+  };
+
+  /* Hapus RM beserta riwayat kunjungan & nota. Hanya admin, wajib konfirmasi eksplisit. */
+  window.deletePatient = function (id) {
+    if (!isAdmin()) return;
+    var p = patientById(id);
+    if (!p) return;
+    var visits = (state.snap.kunjungan || []).filter(function (k) { return k.pasien_id === id; });
+    var visitIds = visits.map(function (k) { return String(k.id); });
+    var nota = (state.snap.keuangan || []).filter(function (t) { return visitIds.indexOf(String(t.referensi_id)) !== -1; });
+
+    var pesan = 'Hapus permanen RM ' + id + ' (' + (p.nama_bayi || '-') + ')?\n\n' +
+      (visits.length
+        ? visits.length + ' riwayat kunjungan' + (nota.length ? ' dan ' + nota.length + ' nota pembayaran' : '') + ' ikut terhapus.'
+        : 'Pasien belum punya riwayat kunjungan.') +
+      '\n\nTindakan ini tidak bisa dibatalkan.';
+    if (!window.confirm(pesan)) return;
+
+    rpc('pasien.delete', { id: id, hapus_kunjungan: true, konfirmasi: id }).then(function () {
+      showToast('Pasien ' + (p.nama_bayi || id) + ' dan riwayatnya dihapus.');
+      return refreshFromServer();
+    }).catch(function (err) {
+      showToast('Gagal hapus pasien: ' + err.message, true);
+    });
   };
 
   window.openPatientModal = function (id) {
