@@ -17,10 +17,43 @@
     border-radius: 6px;
   }
 
-  /* Di HP tabel tidak dipadatkan: biarkan scroll horizontal agar tetap terbaca */
+  /* Di HP tabel berubah jadi kartu bertumpuk, tanpa geser horizontal.
+     Label kolom diambil dari atribut data-label tiap sel. */
   @media (max-width: 767px) {
-    .overflow-x-auto > table,
-    .overflow-auto > table { min-width: 720px; }
+    .stack-table thead { display: none; }
+    .stack-table tbody { display: block; }
+    .stack-table tr {
+      display: block;
+      margin-bottom: 10px;
+      border: 1px solid #e2e8f0;
+      border-radius: 14px;
+      background: #fff;
+      padding: 10px 14px;
+    }
+    .stack-table tr:last-child { margin-bottom: 0; }
+    .stack-table td {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px 10px;
+      border: 0;
+      padding: 5px 0;
+      white-space: normal;
+      max-width: none;
+    }
+    .stack-table td::before {
+      content: attr(data-label);
+      flex: 0 0 92px;
+      padding-top: 2px;
+      font-size: 10px;
+      font-weight: 600;
+      letter-spacing: 0.03em;
+      text-transform: uppercase;
+      color: #64748b;
+    }
+    
+    .stack-table td[colspan] { display: block; text-align: center; }
+    .stack-table td[colspan]::before { content: none; }
   }
 
   /* Modal transisi halus saat dibuka/tutup */
