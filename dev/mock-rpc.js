@@ -27,6 +27,15 @@
   function rupiahNum(v) { return Number(v) || 0; }
 
   var db = {
+    profil: {
+      businessName: 'Nakes Up Klinik',
+      alamat: 'Jl. Kenanga No. 3, Denpasar',
+      adminWa: '6287768836616',
+      jamOperasional: 'Buka setiap hari 09.00-17.00',
+      loyaltyTarget: '5',
+      timeSlots: '09:00,10:30,12:00,13:30,15:00,16:30',
+      catatanNota: 'Terima kasih atas kunjungan Bunda & Si Kecil!',
+    },
     pengguna: [
       { id: 'USR-001', nama: 'Admin Nakes Up', peran: 'admin', aktif: true, dibuat: '2026-01-01 08:00:00' },
       { id: 'USR-002', nama: 'Ns. Ni Luh Putu Ayu Prasiska', peran: 'petugas', aktif: true, dibuat: '2026-01-01 08:00:00' },
@@ -123,6 +132,7 @@
       status_bayar: bayar,
       metode_bayar: metode,
       dibayar_pada: bayar === 'Lunas' ? now() : '',
+      icd10: '',
       dibuat: now(),
       diubah: now(),
     };
@@ -194,19 +204,27 @@
     return d;
   }
 
+  function profilConfig() {
+    var p = db.profil;
+    return {
+      version: '1.2.0-local',
+      businessName: p.businessName || APP.businessName,
+      alamat: p.alamat || '',
+      adminWa: p.adminWa || APP.adminWa,
+      jamOperasional: p.jamOperasional || '',
+      loyaltyTarget: Number(p.loyaltyTarget || 5) || 5,
+      timeSlots: String(p.timeSlots || APP.timeSlots.join(',')).split(',').map(function (t) { return t.trim(); }).filter(Boolean),
+      catatanNota: p.catatanNota || '',
+    };
+  }
+
   // ======================================================================
   // Handlers
   // ======================================================================
   var handlers = {
     'public.bootstrap': function () {
       return {
-        config: {
-          version: '1.2.0-local',
-          businessName: APP.businessName,
-          adminWa: APP.adminWa,
-          loyaltyTarget: APP.loyaltyTarget,
-          timeSlots: APP.timeSlots,
-        },
+        config: profilConfig(),
         layanan: db.layanan.filter(function (l) { return l.aktif; }),
       };
     },
@@ -289,6 +307,7 @@
         mutasi: db.mutasi.slice().reverse().slice(0, 60),
         keuangan: admin ? db.keuangan.slice().reverse() : [],
         pengguna: admin ? db.pengguna.map(function (u) { return { id: u.id, nama: u.nama, peran: u.peran, aktif: u.aktif, dibuat: u.dibuat }; }) : [],
+        config: profilConfig(),
       };
     },
 
@@ -345,6 +364,7 @@
           assessment: String(item.assessment || ''),
           plan: String(item.plan || ''),
           catatan_treatment: String(item.catatan_treatment || ''),
+          icd10: String(item.icd10 || ''),
           diubah: now(),
         });
         return visit;
@@ -564,6 +584,21 @@
       db.kunjungan = db.kunjungan.filter(function (k) { return visitIds.indexOf(String(k.id)) === -1; });
       db.pasien = db.pasien.filter(function (p) { return String(p.id) !== id; });
       return { deleted: true, kunjungan: visits.length, nota: nota.length };
+    },
+
+    'profil.save': function (payload, user) {
+      if (!isAdmin(requireSession(payload.token))) throw rpcError('Aksi ini hanya dapat diakses oleh Admin.', 'FORBIDDEN');
+      var item = payload.data || {};
+      var keys = Object.keys(db.profil);
+      keys.forEach(function (k) {
+        if (item[k] !== undefined) db.profil[k] = String(item[k]).trim();
+      });
+      if (!db.profil.businessName) throw rpcError('Nama klinik wajib diisi.', 'BAD_REQUEST');
+      var slots = String(db.profil.timeSlots || '').split(',').map(function (t) { return t.trim(); }).filter(function (t) { return /^[0-9]{2}:[0-9]{2}$/.test(t); });
+      if (!slots.length) throw rpcError('Slot jam minimal satu, format HH:MM dipisah koma.', 'BAD_REQUEST');
+      db.profil.timeSlots = slots.join(',');
+      if (Number(db.profil.loyaltyTarget) < 1) throw rpcError('Target loyalty minimal 1.', 'BAD_REQUEST');
+      return { config: profilConfig() };
     },
 
     'pengguna.save': function (payload, user) {

@@ -43,7 +43,7 @@ var APP = {
         'status', 'keluhan', 'subjektif', 'bb', 'tb', 'lk', 'suhu', 'objektif',
         'assessment', 'plan', 'catatan_treatment', 'harga', 'diskon', 'total',
         'status_bayar', 'metode_bayar', 'dibayar_pada', 'dibuat', 'diubah',
-        'kontrol_berikut', 'consent', 'consent_oleh', 'consent_pada',
+        'kontrol_berikut', 'consent', 'consent_oleh', 'consent_pada', 'icd10',
       ],
     },
     stok: {
@@ -58,7 +58,21 @@ var APP = {
       name: 'Keuangan',
       headers: ['id', 'tanggal', 'tipe', 'kategori', 'keterangan', 'metode', 'jumlah', 'referensi_id', 'oleh', 'dibuat'],
     },
+    profil: {
+      name: 'Profil',
+      headers: ['kunci', 'nilai'],
+    },
   },
+};
+
+var PROFIL_DEFAULTS_ = {
+  businessName: 'Nakes Up Klinik',
+  alamat: 'Jl. Contoh No. 1, Denpasar',
+  adminWa: '6287768836616',
+  jamOperasional: 'Buka setiap hari 09.00-17.00',
+  loyaltyTarget: '5',
+  timeSlots: '09:00,10:30,12:00,13:30,15:00,16:30',
+  catatanNota: 'Terima kasih atas kunjungan Bunda & Si Kecil!',
 };
 
 // Cache objek Spreadsheet per satu siklus eksekusi GAS untuk menghindari openById berulang
@@ -156,6 +170,7 @@ function rpc(action, payload) {
     if (act === 'keuangan.delete') return ok_(withLock_(function() { return handleKeuanganDelete_(payload); }));
     if (act === 'pasien.delete') return ok_(withLock_(function() { return handlePasienDelete_(payload); }));
     if (act === 'pengguna.save') return ok_(withLock_(function() { return handlePenggunaSave_(payload, session); }));
+    if (act === 'profil.save') return ok_(withLock_(function() { return handleProfilSave_(payload); }));
 
     return fail_('Aksi RPC tidak dikenali: ' + act, 'NOT_FOUND');
   } catch (err) {
@@ -278,6 +293,10 @@ function seedInitialSheet_(key, sheet) {
       ['LAY-027', 'Terapi Sinar Infrared (Mom Care)', 'Mom Care', 20, 0, 25000, 'Terapi penghangatan sinar infrared untuk relaksasi otot ibu', true],
     ];
     sheet.getRange(2, 1, katalog.length, katalog[0].length).setValues(katalog);
+  } else if (key === 'profil') {
+    Object.keys(PROFIL_DEFAULTS_).forEach(function(k) {
+      sheet.appendRow([k, PROFIL_DEFAULTS_[k]]);
+    });
   } else if (key === 'stok') {
     sheet.appendRow(['STK-001', 'Organic Lavender Baby Oil (100ml)', 'Minyak Pijat', 'botol', 14, 5, 45000, true]);
     sheet.appendRow(['STK-002', 'Swim Diaper / Popok Renang M', 'Perlengkapan', 'pcs', 28, 10, 6500, true]);
@@ -542,17 +561,70 @@ function isAdminRole_(peran) {
 // HANDLERS: PUBLIK & AUTH
 // =========================================================================
 
+function readProfil_() {
+  var rows = readTable_('profil');
+  var map = {};
+  Object.keys(PROFIL_DEFAULTS_).forEach(function(k) { map[k] = PROFIL_DEFAULTS_[k]; });
+  rows.forEach(function(r) {
+    var k = String(r.kunci || '').trim();
+    if (k && Object.prototype.hasOwnProperty.call(PROFIL_DEFAULTS_, k)) {
+      map[k] = String(r.nilai === null || r.nilai === undefined ? '' : r.nilai);
+    }
+  });
+  return {
+    businessName: map.businessName || PROFIL_DEFAULTS_.businessName,
+    alamat: map.alamat || '',
+    adminWa: map.adminWa || '',
+    jamOperasional: map.jamOperasional || '',
+    loyaltyTarget: Number(map.loyaltyTarget || 5) || 5,
+    timeSlots: String(map.timeSlots || PROFIL_DEFAULTS_.timeSlots).split(',').map(function(t) { return t.trim(); }).filter(Boolean),
+    catatanNota: map.catatanNota || '',
+  };
+}
+
+function handleProfilSave_(payload) {
+  var item = payload.data || {};
+  var clean = {};
+  Object.keys(PROFIL_DEFAULTS_).forEach(function(k) {
+    if (item[k] !== undefined) clean[k] = String(item[k]).trim();
+  });
+  if (!clean.businessName) throw createError_('Nama klinik wajib diisi.', 'BAD_REQUEST');
+  var slots = [];
+  if (clean.timeSlots !== undefined) {
+    slots = clean.timeSlots.split(',').map(function(t) { return t.trim(); }).filter(function(t) { return /^\d{2}:\d{2}$/.test(t); });
+    if (!slots.length) throw createError_('Slot jam minimal satu, format HH:MM dipisah koma.', 'BAD_REQUEST');
+    clean.timeSlots = slots.join(',');
+  }
+  if (clean.loyaltyTarget !== undefined) {
+    var lt = Number(clean.loyaltyTarget);
+    if (!isFinite(lt) || lt < 1) throw createError_('Target loyalty minimal 1.', 'BAD_REQUEST');
+    clean.loyaltyTarget = String(Math.floor(lt));
+  }
+  var sheet = getSheet_('profil');
+  var rows = readTable_('profil');
+  Object.keys(clean).forEach(function(k) {
+    var found = rows.filter(function(r) { return String(r.kunci) === k; })[0];
+    if (found) sheet.getRange(found._row, 2).setValue(clean[k]);
+    else sheet.appendRow([k, clean[k]]);
+  });
+  return { config: readProfil_() };
+}
+
 function handlePublicBootstrap_() {
   var layanan = stripMeta_(readTable_('layanan')).filter(function(l) {
     return l.aktif;
   });
+  var profil = readProfil_();
   return {
     config: {
       version: APP.version,
-      businessName: APP.businessName,
-      adminWa: APP.adminWa,
-      loyaltyTarget: APP.loyaltyTarget,
-      timeSlots: APP.timeSlots,
+      businessName: profil.businessName,
+      alamat: profil.alamat,
+      adminWa: profil.adminWa,
+      jamOperasional: profil.jamOperasional,
+      loyaltyTarget: profil.loyaltyTarget,
+      timeSlots: profil.timeSlots,
+      catatanNota: profil.catatanNota,
     },
     layanan: layanan,
   };
@@ -666,6 +738,7 @@ function handlePublicBook_(payload) {
     consent: '',
     consent_oleh: '',
     consent_pada: '',
+    icd10: '',
     harga: Number(layanan.harga || 0),
     diskon: 0,
     total: Number(layanan.harga || 0),
@@ -729,6 +802,7 @@ function handleOpsBootstrap_(session) {
     mutasi: stripMeta_(readTable_('mutasi')).reverse().slice(0, 60),
     keuangan: [],
     pengguna: [],
+    config: readProfil_(),
   };
   if (isAdminRole_(session.peran)) {
     res.keuangan = stripMeta_(readTable_('keuangan')).reverse();
@@ -834,6 +908,7 @@ function handleKunjunganSave_(payload, session) {
       consent: String(item.consent || '').trim(),
       consent_oleh: String(item.consent_oleh || '').trim(),
       consent_pada: String(item.consent_pada || '').trim(),
+      icd10: String(item.icd10 || '').trim(),
       diubah: now,
     });
   }
@@ -882,6 +957,7 @@ function handleKunjunganSave_(payload, session) {
     consent: '',
     consent_oleh: '',
     consent_pada: '',
+    icd10: '',
     harga: Number(layanan.harga || 0),
     diskon: 0,
     total: Number(layanan.harga || 0),

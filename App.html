@@ -14,6 +14,9 @@
     timeSlots: [],
     businessName: 'Nakes Up Klinik',
     adminWa: '',
+    alamat: '',
+    jamOperasional: '',
+    catatanNota: '',
     loyaltyTarget: 5,
     activeVisit: null,
     serviceFilter: 'Semua',
@@ -253,21 +256,29 @@
   /* ======================================================================
    * BOOT: katalog publik
    * ==================================================================== */
+  function applyConfig_(cfg) {
+    cfg = cfg || {};
+    state.config = cfg;
+    state.businessName = cfg.businessName || 'Nakes Up Klinik';
+    state.adminWa = cfg.adminWa || '';
+    state.alamat = cfg.alamat || '';
+    state.jamOperasional = cfg.jamOperasional || '';
+    state.catatanNota = cfg.catatanNota || '';
+    state.loyaltyTarget = Number(cfg.loyaltyTarget || 5) || 5;
+    state.timeSlots = cfg.timeSlots || [];
+    if ($('navBrandName')) $('navBrandName').textContent = state.businessName;
+    var footerBrand = $('footerBrandName');
+    if (footerBrand) footerBrand.textContent = state.businessName;
+  }
+
   function bootPublic() {
     bootShow();
     return rpc('public.bootstrap').then(function (data) {
-      state.config = data.config || {};
-      state.businessName = state.config.businessName || 'Nakes Up Klinik';
-      state.adminWa = state.config.adminWa || '';
-      state.loyaltyTarget = Number(state.config.loyaltyTarget || 5);
-      state.timeSlots = state.config.timeSlots || [];
+      applyConfig_(data.config || {});
       state.services = data.layanan || [];
       if (!state.services.some(function (s) { return s.kategori === state.serviceFilter; })) {
         state.serviceFilter = 'Semua';
       }
-      $('navBrandName').textContent = state.businessName;
-      var footerBrand = $('footerBrandName');
-      if (footerBrand) footerBrand.textContent = state.businessName;
       renderServices();
       loadAvailableSlots();
       bootHide();
@@ -738,10 +749,100 @@
     lab: { title: 'Lab', desc: 'Hasil pemeriksaan laboratorium sederhana dan riwayatnya per pasien.' },
     rujukan: { title: 'Rujukan RS', desc: 'Surat rujukan ke rumah sakit atau fasilitas kesehatan lain beserta alasannya.' },
     anc: { title: 'ANC / Persalinan / KB', desc: 'Pemeriksaan kehamilan, persalinan, nifas, dan layanan KB.' },
-    icd10: { title: 'ICD-10', desc: 'Kode diagnosa ICD-10 untuk melengkapi catatan asesmen.' },
+    icd10: { title: 'ICD-10', desc: '' },
     ttd: { title: 'TTD Dokter', desc: 'Tanda tangan dokter untuk pengesahan resume dan surat medis.' },
-    profil: { title: 'Profil Klinik', desc: 'Nama, alamat, kontak, logo, dan identitas lengkap klinik pada cetakan.' },
+    profil: { title: 'Profil Klinik', desc: '' },
     pengaturan: { title: 'Pengaturan Klinik', desc: 'Jam operasional, kuota booking, dan pengaturan umum aplikasi.' }
+  };
+
+  /* Referensi kode ICD-10 umum bayi/anak. Bukan diagnosis resmi; boleh diupdate manual. */
+  var ICD10_CODES = [
+    ['A09', 'Diare & gastroenteritis'],
+    ['J00', 'Nasofaringitis akut (pilek)'],
+    ['J06', 'Infeksi saluran napas atas akut'],
+    ['J04', 'Laringitis/trakeitis akut (batuk)'],
+    ['R50', 'Demam'],
+    ['R11', 'Muntah'],
+    ['R10.4', 'Nyeri perut / kolik'],
+    ['K30', 'Dispepsia'],
+    ['L22', 'Dermatitis popok'],
+    ['L20', 'Dermatitis atopik'],
+    ['L23', 'Dermatitis kontak alergi'],
+    ['B37.0', 'Kandidiasis mulut (oral thrush)'],
+    ['H10', 'Konjungtivitis'],
+    ['H66', 'Otitis media'],
+    ['R62.9', 'Keterlambatan perkembangan'],
+    ['Z00.1', 'Pemeriksaan kesehatan rutin bayi']
+  ];
+
+  function icdName_(code) {
+    var found = ICD10_CODES.filter(function (c) { return c[0] === String(code || ''); })[0];
+    return found ? found[0] + ' · ' + found[1] : String(code || '');
+  }
+
+  function renderErmIcdOptions_() {
+    var sel = $('ermIcd');
+    if (!sel) return;
+    var cur = sel.value;
+    sel.innerHTML = '<option value="">— Tanpa kode —</option>' + ICD10_CODES.map(function (c) {
+      return '<option value="' + c[0] + '">' + escapeHtml(c[0] + ' · ' + c[1]) + '</option>';
+    }).join('');
+    sel.value = cur;
+  }
+
+  window.renderIcdTable_ = function () {
+    var tbody = $('icdTableBody');
+    if (!tbody) return;
+    var visits = (state.snap && state.snap.kunjungan) || [];
+    var counts = {};
+    visits.forEach(function (k) {
+      if (k.icd10) counts[k.icd10] = (counts[k.icd10] || 0) + 1;
+    });
+    tbody.innerHTML = ICD10_CODES.map(function (c) {
+      return '<tr class="hover:bg-slate-50/70">' +
+        '<td data-primary data-label="Kode" class="whitespace-nowrap px-5 py-3 font-mono font-bold text-sky-700">' + escapeHtml(c[0]) + '</td>' +
+        '<td data-label="Nama" class="px-3 py-3 text-slate-700">' + escapeHtml(c[1]) + '</td>' +
+        '<td data-label="Dipakai" class="px-3 py-3 pr-5 font-semibold text-slate-600">' + (counts[c[0]] || 0) + '×</td>' +
+        '</tr>';
+    }).join('');
+  };
+
+  window.renderProfilForm_ = function () {
+    if (!$('profilNama')) return;
+    $('profilNama').value = state.businessName || '';
+    $('profilWa').value = state.adminWa || '';
+    $('profilAlamat').value = state.alamat || '';
+    $('profilJam').value = state.jamOperasional || '';
+    $('profilLoyalty').value = state.loyaltyTarget || 5;
+    $('profilSlots').value = (state.timeSlots || []).join(', ');
+    $('profilCatatan').value = state.catatanNota || '';
+  };
+
+  window.saveProfil = function (e) {
+    e.preventDefault();
+    var payload = {
+      data: {
+        businessName: $('profilNama').value.trim(),
+        adminWa: $('profilWa').value.trim(),
+        alamat: $('profilAlamat').value.trim(),
+        jamOperasional: $('profilJam').value.trim(),
+        loyaltyTarget: $('profilLoyalty').value.trim(),
+        timeSlots: $('profilSlots').value.trim(),
+        catatanNota: $('profilCatatan').value.trim()
+      }
+    };
+    var btn = e.target.querySelector('button[type="submit"]');
+    var restore = setBtnBusy(btn, 'Menyimpan...');
+    rpc('profil.save', payload).then(function (res) {
+      restore();
+      if (res && res.config) applyConfig_(res.config);
+      renderProfilForm_();
+      showToast('Profil klinik disimpan.');
+      return refreshFromServer();
+    }).catch(function (err) {
+      restore();
+      showToast('Gagal simpan profil: ' + err.message, true);
+    });
   };
 
   /* ======================================================================
@@ -770,6 +871,8 @@
     if (subtab === 'tarif') renderTarifTable();
     if (subtab === 'laporan') renderReportSummary();
     if (subtab === 'staf') renderStaffTable();
+    if (subtab === 'icd10') renderIcdTable_();
+    if (subtab === 'profil') renderProfilForm_();
     closeAdminSidebar();
   };
 
@@ -953,6 +1056,7 @@
     return rpc('ops.bootstrap').then(function (data) {
       bootHide();
       state.snap = data;
+      if (data.config) applyConfig_(data.config);
       refreshAllAdminViews();
       bootPublic(); // katalog bisa berubah dari tarif
     }).catch(function (err) {
@@ -1089,6 +1193,8 @@
     $('soapO').value = k.objektif || '';
     $('soapA').value = k.assessment || '';
     $('soapP').value = k.plan || '';
+    renderErmIcdOptions_();
+    $('ermIcd').value = k.icd10 || '';
     $('ermStatus').value = k.status === 'Baru' ? 'Screening TTV' : k.status;
     $('ermTherapistName').value = k.terapis || (state.user ? state.user.nama : '');
     $('ermKontrol').value = k.kontrol_berikut || '';
@@ -1129,6 +1235,7 @@
       objektif: $('soapO').value.trim(),
       assessment: $('soapA').value.trim(),
       plan: $('soapP').value.trim(),
+      icd10: $('ermIcd').value || '',
       catatan_treatment: k.catatan_treatment || '',
       kontrol_berikut: $('ermKontrol').value,
       consent: $('ermConsent').checked ? 'Ya' : '',
@@ -1408,6 +1515,7 @@
       '<style>body{font-family:sans-serif;padding:28px;color:#0f172a;line-height:1.5}h2{margin:0 0 4px;color:#0369a1}table{width:100%;border-collapse:collapse;margin:12px 0}td,th{border:1px solid #cbd5e1;padding:8px;text-align:left;font-size:13px}th{background:#f1f5f9}.sub{font-size:12px;color:#475569;margin-bottom:14px}</style>' +
       '</head><body>' +
       '<h2>' + escapeHtml(state.businessName) + ' · Riwayat Tumbuh Kembang</h2>' +
+      (state.alamat ? '<div class="sub">' + escapeHtml(state.alamat) + '</div>' : '') +
       '<div class="sub">' + escapeHtml($('riwayatSub').textContent) + '</div>' +
       body +
       '<div style="margin-top:32px;text-align:center;font-size:12px;">Terapis / Bidan,<br><br><br>( ____________________ )</div>' +
@@ -1503,6 +1611,7 @@
       '<style>body{font-family:sans-serif;padding:28px;color:#0f172a;line-height:1.5}h2{margin:0 0 4px;color:#0369a1}table{width:100%;border-collapse:collapse;margin:12px 0}td,th{border:1px solid #cbd5e1;padding:8px;text-align:left;font-size:13px}.box{border:1px solid #cbd5e1;padding:10px;border-radius:8px;margin-bottom:10px;font-size:13px}</style>' +
       '</head><body>' +
       '<h2>' + escapeHtml(state.businessName) + '</h2>' +
+      '<div style="font-size:12px;color:#475569;">' + escapeHtml(state.alamat || '') + '</div>' +
       '<div style="font-size:12px;color:#475569;">Resume Rekam Medis · Baby Spa' + (state.adminWa ? ' · WA ' + escapeHtml(state.adminWa) : '') + '</div>' +
       '<hr style="border:none;border-top:2px solid #0369a1;margin:8px 0 14px">' +
       '<div style="font-size:12px;color:#475569;margin-bottom:14px;">No. Rekam Medis: <strong>' + escapeHtml(p.id || '-') + '</strong> | Tanggal: ' + escapeHtml(k.tanggal) + ' (' + escapeHtml(k.jam) + ')</div>' +
@@ -1519,6 +1628,7 @@
       '<div class="box"><strong>S (Subjective):</strong> ' + escapeHtml($('soapS').value || '-') + '</div>' +
       '<div class="box"><strong>O (Objective):</strong> ' + escapeHtml($('soapO').value || '-') + '</div>' +
       '<div class="box"><strong>A (Assessment):</strong> ' + escapeHtml($('soapA').value || '-') + '</div>' +
+      '<div class="box"><strong>Kode ICD-10:</strong> ' + escapeHtml(icdName_($('ermIcd').value || '')) + (($('ermIcd').value || '') ? ' <em>(referensi)</em>' : '') + '</div>' +
       '<div class="box"><strong>P (Plan / Edukasi):</strong> ' + escapeHtml($('soapP').value || '-') + '</div>' +
       '<h4>3. Persetujuan Orang Tua / Wali</h4>' +
       '<div class="box">' + ($('ermConsent').checked
@@ -1550,7 +1660,7 @@
       '<html><head><title>Nota ' + escapeHtml(k.id) + '</title>' +
       '<style>body{font-family:monospace;padding:20px;font-size:13px;max-width:340px;margin:auto}hr{border:none;border-top:1px dashed #64748b;margin:10px 0}.row{display:flex;justify-content:space-between;margin:4px 0}</style>' +
       '</head><body>' +
-      '<div style="text-align:center;"><strong>' + escapeHtml(state.businessName) + '</strong><br>Nota Layanan Baby Spa</div><hr>' +
+      '<div style="text-align:center;"><strong>' + escapeHtml(state.businessName) + '</strong><br>' + escapeHtml(state.alamat || '') + (state.adminWa ? '<br>WA ' + escapeHtml(state.adminWa) : '') + '<br>Nota Layanan Baby Spa</div><hr>' +
       '<div>No: ' + escapeHtml(k.id) + '</div><div>Tgl: ' + escapeHtml(k.tanggal) + ' ' + escapeHtml(k.jam) + '</div>' +
       '<div>Pasien: ' + escapeHtml(p.nama_bayi || '-') + ' (' + escapeHtml(p.nama_ortu || '-') + ')</div><hr>' +
       '<div class="row"><span>' + escapeHtml(svc.nama || '-') + '</span><span>' + formatRupiah(k.harga) + '</span></div>' +
@@ -1558,7 +1668,7 @@
       '<div class="row"><span>Diskon / Loyalty</span><span>-' + formatRupiah(disc) + '</span></div><hr>' +
       '<div class="row" style="font-weight:bold;font-size:15px;"><span>TOTAL</span><span>' + formatRupiah(total) + '</span></div>' +
       '<div class="row"><span>Metode</span><span>' + escapeHtml($('cashierMethod').value) + '</span></div><hr>' +
-      '<div style="text-align:center;font-size:11px;">Terima kasih atas kunjungan Bunda &amp; Si Kecil!</div>' +
+      '<div style="text-align:center;font-size:11px;">' + escapeHtml(state.catatanNota || 'Terima kasih atas kunjungan Bunda & Si Kecil!') + '</div>' +
       '</body></html>'
     );
     w.document.close();

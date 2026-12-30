@@ -227,6 +227,33 @@ const METRIK = `(() => {
   assert.ok(m.docW <= m.winW + 1, 'geser horizontal di modal E-RM: ' + JSON.stringify(m));
   console.log('OK: modal E-RM → ' + erm.z);
 
+  // 4a-icd. Pilih ICD-10 di modal E-RM, simpan, lalu cek tabel referensi
+  const icdPilih = await evalJs(`(() => {
+    const sel = document.getElementById('ermIcd');
+    sel.value = 'L22';
+    document.getElementById('ttvTemp').value = '36.6';
+    document.querySelector('#ermModal form').requestSubmit();
+    return { opsi: sel.options.length, nilai: sel.value };
+  })()`);
+  await sleep(1500);
+  const icdTabel = await evalJs(`(() => {
+    switchErmSubTab('icd10');
+    const rows = Array.from(document.querySelectorAll('#icdTableBody tr'));
+    const l22 = rows.find((r) => r.textContent.includes('L22'));
+    return {
+      baris: rows.length,
+      dipakai: l22 ? l22.textContent.trim() : '',
+      modalTutup: document.getElementById('ermModal').classList.contains('hidden'),
+    };
+  })()`);
+  assert.ok(icdPilih.opsi > 10, 'dropdown ICD-10 tidak terisi: ' + icdPilih.opsi);
+  assert.ok(icdTabel.modalTutup, 'modal E-RM tidak tertutup setelah simpan ICD');
+  assert.strictEqual(icdTabel.baris, 16, 'jumlah baris ICD-10 tidak 16: ' + icdTabel.baris);
+  assert.ok(/1×/.test(icdTabel.dipakai), 'pemakaian L22 tidak tercatat: ' + icdTabel.dipakai);
+  m = await evalJs(METRIK);
+  assert.ok(m.docW <= m.winW + 1, 'geser horizontal di tabel ICD-10: ' + JSON.stringify(m));
+  console.log('OK: ICD-10 ' + icdTabel.baris + ' kode, L22 terpakai');
+
   // 4b. Hapus pasien / RM (admin, konfirmasi eksplisit)
   await evalJs(`(() => {
     document.querySelector('#ermModal [onclick*="closeModal"]').click();
@@ -257,6 +284,37 @@ const METRIK = `(() => {
   assert.ok(!setelahHapus.masihAda, 'pasien ' + hapus.id + ' masih tampil setelah dihapus');
   assert.ok(setelahHapus.sisa < 3, 'jumlah kartu pasien tidak berkurang: ' + setelahHapus.sisa);
   console.log('OK: hapus RM ' + hapus.id + ' → sisa ' + setelahHapus.sisa + ' kartu');
+
+  // 4c. Profil Klinik: ubah nama & alamat, simpan, cek persist ke brand publik
+  await evalJs(`(() => {
+    switchErmSubTab('profil');
+    return true;
+  })()`);
+  await sleep(300);
+  const profilIsi = await evalJs(`(() => {
+    const set = (id, v) => { document.getElementById(id).value = v; };
+    set('profilNama', 'Nakes Up Uji');
+    set('profilAlamat', 'Jl. Uji No. 9');
+    set('profilWa', '628111222333');
+    document.getElementById('profilForm').requestSubmit();
+    return true;
+  })()`);
+  await sleep(1800);
+  const profilHasil = await evalJs(`(() => {
+    switchErmSubTab('profil');
+    return {
+      nama: document.getElementById('profilNama').value,
+      alamat: document.getElementById('profilAlamat').value,
+      brand: document.getElementById('navBrandName').textContent,
+      toast: (document.querySelector('[id*="toast"]') || {}).textContent || '',
+    };
+  })()`);
+  assert.strictEqual(profilHasil.nama, 'Nakes Up Uji', 'nama klinik tidak tersimpan: ' + profilHasil.nama);
+  assert.strictEqual(profilHasil.alamat, 'Jl. Uji No. 9', 'alamat tidak tersimpan: ' + profilHasil.alamat);
+  assert.strictEqual(profilHasil.brand, 'Nakes Up Uji', 'brand header tidak ikut berubah: ' + profilHasil.brand);
+  m = await evalJs(METRIK);
+  assert.ok(m.docW <= m.winW + 1, 'geser horizontal di profil klinik: ' + JSON.stringify(m));
+  console.log('OK: profil klinik tersimpan & brand sinkron');
 
   // 5. Kembali ke desktop: tabel harus tetap tabel, bukan kartu
   await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
