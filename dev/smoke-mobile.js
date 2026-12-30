@@ -95,6 +95,7 @@ const METRIK = `(() => {
 
   // 2. Login PIN lalu dashboard
   await evalJs(`(() => {
+    switchView('admin');
     document.getElementById('adminPinInput').value = '1234';
     document.getElementById('adminLoginBox').querySelector('form').requestSubmit();
     return true;
@@ -111,6 +112,54 @@ const METRIK = `(() => {
   assert.strictEqual(m.stackAktif, 'block', 'tabel antrean belum jadi kartu di 390px');
   assert.ok(m.docW <= m.winW + 1, 'geser horizontal di dashboard: ' + JSON.stringify(m));
   console.log('OK: dashboard', masuk.barisAntrean + ' baris antrean');
+
+  // 2a. Drawer sidebar di 390px: buka menu, pilih Dashboard, drawer tertutup lagi
+  const sebelumBuka = await evalJs(`(() => {
+    const sb = document.getElementById('adminSidebar');
+    const tombolMenu = document.querySelector('button[aria-label="Buka menu"]');
+    const rect = sb.getBoundingClientRect();
+    tombolMenu.click();
+    return { right: Math.round(rect.right), tombolMenuAda: !!tombolMenu };
+  })()`);
+  await sleep(350);
+  const setelahBuka = await evalJs(`(() => {
+    const sb = document.getElementById('adminSidebar');
+    const ov = document.getElementById('adminSidebarOverlay');
+    const rect = sb.getBoundingClientRect();
+    const overlayTampil = !ov.classList.contains('hidden');
+    const dashBtn = sb.querySelector('button[data-nav="dashboard"]');
+    dashBtn.click();
+    return {
+      left: Math.round(rect.left),
+      lebar: Math.round(rect.width),
+      overlayTampil: overlayTampil,
+      dashboardTampil: !document.getElementById('subtab-dashboard').classList.contains('hidden'),
+      menuAktif: dashBtn.classList.contains('admin-nav-active'),
+    };
+  })()`);
+  await sleep(350);
+  const setelahTutup = await evalJs(`(() => {
+    const sb = document.getElementById('adminSidebar');
+    const ov = document.getElementById('adminSidebarOverlay');
+    const rect = sb.getBoundingClientRect();
+    return {
+      right: Math.round(rect.right),
+      overlaySembunyi: ov.classList.contains('hidden'),
+      dashboardTampil: !document.getElementById('subtab-dashboard').classList.contains('hidden'),
+    };
+  })()`);
+  assert.ok(sebelumBuka.tombolMenuAda, 'tombol menu mobile tidak ada');
+  assert.ok(sebelumBuka.right <= 0, 'sidebar harus tersembunyi di mobile: right=' + sebelumBuka.right);
+  assert.ok(Math.abs(setelahBuka.left) < 1, 'drawer tidak masuk layar: left=' + setelahBuka.left);
+  assert.ok(setelahBuka.lebar >= 240 && setelahBuka.lebar <= 390, 'lebar drawer di luar harapan: ' + setelahBuka.lebar);
+  assert.ok(setelahBuka.overlayTampil, 'overlay drawer tidak tampil');
+  assert.ok(setelahBuka.menuAktif, 'menu sidebar tidak aktif setelah diklik');
+  assert.ok(setelahTutup.dashboardTampil, 'klik menu Dashboard tidak menampilkan panel');
+  assert.ok(setelahTutup.right <= 0, 'drawer tidak tertutup setelah memilih menu: right=' + setelahTutup.right);
+  assert.ok(setelahTutup.overlaySembunyi, 'overlay tidak tertutup bersama drawer');
+  m = await evalJs(METRIK);
+  assert.ok(m.docW <= m.winW + 1, 'geser horizontal setelah drawer: ' + JSON.stringify(m));
+  console.log('OK: drawer sidebar mobile lebar ' + setelahBuka.lebar + 'px');
 
   // 2b. Filter tanggal kosong = semua tanggal (pasien hari lain ikut tampil)
   const filter = await evalJs(`(() => {

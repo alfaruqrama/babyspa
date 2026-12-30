@@ -49,7 +49,7 @@
     </div>
   </header>
 
-  <main class="mx-auto max-w-6xl px-4 py-5 pb-20">
+  <main id="mainContent" class="mx-auto max-w-6xl px-4 py-5 pb-20">
     <div id="bootLoading" class="hidden mb-4 animate-pulse rounded-xl border border-sky-100 bg-sky-50 px-4 py-3 text-center text-xs font-semibold text-sky-700">Memuat data klinik...</div>
     <!-- =================================================================== -->
     <!-- HALAMAN 1: LANDING PAGE & BOOKING PELANGGAN                         -->
@@ -251,75 +251,161 @@
 
       <!-- Dashboard Operasional -->
       <div id="adminDashboard" class="hidden">
-        <!-- Header panel -->
-        <div class="mb-4 overflow-hidden rounded-2xl bg-gradient-to-br from-sky-700 via-sky-700 to-sky-800 p-5 text-white shadow-md shadow-sky-900/10">
-          <div class="flex flex-wrap items-start justify-between gap-4">
-            <div class="flex items-start gap-3">
-              <div class="brand-mark h-11 w-11 shrink-0 rounded-full bg-white ring-1 ring-gold-400" role="img" aria-hidden="true"></div>
-              <div>
-                <div class="flex flex-wrap items-center gap-2">
-                  <h2 class="text-lg font-bold tracking-tight">Operasional Klinik &amp; E-RM</h2>
-                  <span id="roleBadge" class="rounded-full bg-sky-400/20 px-2.5 py-0.5 text-[11px] font-semibold text-sky-200 ring-1 ring-inset ring-sky-300/30">Role: Admin</span>
-                </div>
-                <p class="mt-0.5 text-xs text-slate-300">Antrean, screening TTV, asesmen SOAP, kasir dan nota</p>
-                <p id="adminUserLine" class="mt-1.5 text-[11px] text-slate-300">Belum masuk</p>
+      <div class="mb-4 hidden"><svg class="hidden" aria-hidden="true">
+  <symbol id="ic-dashboard" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></symbol>
+  <symbol id="ic-antrean" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5H7a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><rect x="9" y="3" width="6" height="4" rx="1"/><path d="M9 12h6M9 16h4"/></symbol>
+  <symbol id="ic-pasien" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></symbol>
+  <symbol id="ic-stok" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8l-9-5-9 5 9 5 9-5z"/><path d="M3 8v8l9 5 9-5V8"/><path d="M12 13v8"/></symbol>
+  <symbol id="ic-tarif" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v14H4z"/><path d="M8 9h8M8 13h5"/><path d="M17 15c0-1.1-.9-2-2-2s-2 .9-2 2"/></symbol>
+  <symbol id="ic-laporan" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 5-6"/></symbol>
+  <symbol id="ic-staf" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></symbol>
+  <symbol id="ic-modul" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7a2 2 0 0 1 2-2h4l2 2h6a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7z"/></symbol>
+  <symbol id="ic-logout" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="M16 17l5-5-5-5M21 12H9"/></symbol>
+  <symbol id="ic-menu" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M4 12h16M4 18h16"/></symbol>
+</svg></div>
+
+      <div id="adminSidebarOverlay" onclick="closeAdminSidebar()" class="fixed inset-0 z-30 hidden bg-slate-900/50 backdrop-blur-sm lg:hidden"></div>
+      <aside id="adminSidebar" class="fixed inset-y-0 left-0 z-40 flex w-[264px] -translate-x-full flex-col bg-slate-900 text-slate-300 transition-transform duration-200 lg:translate-x-0" aria-label="Navigasi panel admin">
+        <div class="flex items-center gap-3 border-b border-white/10 px-5 pb-4 pt-5">
+          <div class="brand-mark h-10 w-10 shrink-0 rounded-xl bg-white ring-1 ring-gold-400" role="img" aria-label="Logo Nakes Up"></div>
+          <div class="min-w-0 flex-1">
+            <div class="truncate text-sm font-semibold text-white">Nakes Up</div>
+            <div class="text-[11px] text-slate-400">E-RM Baby Spa</div>
+          </div>
+          <button type="button" onclick="closeAdminSidebar()" class="rounded-lg p-1.5 text-slate-400 hover:bg-white/10 lg:hidden" aria-label="Tutup menu"><span aria-hidden="true">✕</span></button>
+        </div>
+
+        <nav class="flex-1 space-y-5 overflow-y-auto px-3 py-4">
+          <div>
+            <div class="mb-2 px-2 text-[10px] font-semibold uppercase tracking-widest text-slate-500">Utama</div>
+            <div class="space-y-1">
+              <button type="button" onclick="switchErmSubTab('dashboard')" data-nav="dashboard" class="admin-nav w-full"><span class="admin-nav-icon"><svg class="h-4 w-4" aria-hidden="true"><use href="#ic-dashboard"></use></svg></span><span class="truncate">Dashboard</span></button>
+              <button type="button" onclick="switchErmSubTab('antrean')" data-nav="antrean" class="admin-nav w-full"><span class="admin-nav-icon"><svg class="h-4 w-4" aria-hidden="true"><use href="#ic-antrean"></use></svg></span><span class="truncate">Antrean</span></button>
+              <button type="button" onclick="switchErmSubTab('pasien')" data-nav="pasien" class="admin-nav w-full"><span class="admin-nav-icon"><svg class="h-4 w-4" aria-hidden="true"><use href="#ic-pasien"></use></svg></span><span class="truncate">Pasien &amp; RM</span></button>
+            </div>
+          </div>
+          <div>
+            <div class="mb-2 px-2 text-[10px] font-semibold uppercase tracking-widest text-slate-500">Klinik</div>
+            <div class="space-y-1">
+              <button type="button" onclick="switchErmSubTab('inventaris')" data-nav="inventaris" class="admin-nav w-full"><span class="admin-nav-icon"><svg class="h-4 w-4" aria-hidden="true"><use href="#ic-stok"></use></svg></span><span class="truncate">Stok</span></button>
+              <button type="button" onclick="switchErmSubTab('tarif')" data-nav="tarif" class="admin-nav owner-only w-full"><span class="admin-nav-icon"><svg class="h-4 w-4" aria-hidden="true"><use href="#ic-tarif"></use></svg></span><span class="truncate">Tarif</span></button>
+              <button type="button" onclick="openPlaceholder('farmasi')" data-nav="farmasi" class="admin-nav w-full"><span class="admin-nav-icon"><svg class="h-4 w-4" aria-hidden="true"><use href="#ic-stok"></use></svg></span><span class="truncate">Farmasi / Stok Obat</span><span class="admin-soon">Segera</span></button>
+              <button type="button" onclick="openPlaceholder('lab')" data-nav="lab" class="admin-nav w-full"><span class="admin-nav-icon"><svg class="h-4 w-4" aria-hidden="true"><use href="#ic-modul"></use></svg></span><span class="truncate">Lab</span><span class="admin-soon">Segera</span></button>
+              <button type="button" onclick="openPlaceholder('rujukan')" data-nav="rujukan" class="admin-nav w-full"><span class="admin-nav-icon"><svg class="h-4 w-4" aria-hidden="true"><use href="#ic-modul"></use></svg></span><span class="truncate">Rujukan RS</span><span class="admin-soon">Segera</span></button>
+              <button type="button" onclick="openPlaceholder('anc')" data-nav="anc" class="admin-nav w-full"><span class="admin-nav-icon"><svg class="h-4 w-4" aria-hidden="true"><use href="#ic-modul"></use></svg></span><span class="truncate">ANC / Persalinan / KB</span><span class="admin-soon">Segera</span></button>
+              <button type="button" onclick="openPlaceholder('icd10')" data-nav="icd10" class="admin-nav w-full"><span class="admin-nav-icon"><svg class="h-4 w-4" aria-hidden="true"><use href="#ic-modul"></use></svg></span><span class="truncate">ICD-10</span><span class="admin-soon">Segera</span></button>
+            </div>
+          </div>
+          <div>
+            <div class="mb-2 px-2 text-[10px] font-semibold uppercase tracking-widest text-slate-500">Administrasi</div>
+            <div class="space-y-1">
+              <button type="button" onclick="switchErmSubTab('laporan')" data-nav="laporan" class="admin-nav owner-only w-full"><span class="admin-nav-icon"><svg class="h-4 w-4" aria-hidden="true"><use href="#ic-laporan"></use></svg></span><span class="truncate">Laporan</span></button>
+              <button type="button" onclick="switchErmSubTab('staf')" data-nav="staf" class="admin-nav owner-only w-full"><span class="admin-nav-icon"><svg class="h-4 w-4" aria-hidden="true"><use href="#ic-staf"></use></svg></span><span class="truncate">Staf &amp; Akun</span></button>
+              <button type="button" onclick="openPlaceholder('ttd')" data-nav="ttd" class="admin-nav w-full"><span class="admin-nav-icon"><svg class="h-4 w-4" aria-hidden="true"><use href="#ic-modul"></use></svg></span><span class="truncate">TTD Dokter</span><span class="admin-soon">Segera</span></button>
+              <button type="button" onclick="openPlaceholder('profil')" data-nav="profil" class="admin-nav w-full"><span class="admin-nav-icon"><svg class="h-4 w-4" aria-hidden="true"><use href="#ic-modul"></use></svg></span><span class="truncate">Profil Klinik</span><span class="admin-soon">Segera</span></button>
+              <button type="button" onclick="openPlaceholder('pengaturan')" data-nav="pengaturan" class="admin-nav w-full"><span class="admin-nav-icon"><svg class="h-4 w-4" aria-hidden="true"><use href="#ic-modul"></use></svg></span><span class="truncate">Pengaturan Klinik</span><span class="admin-soon">Segera</span></button>
+            </div>
+          </div>
+        </nav>
+
+        <div class="border-t border-white/10 p-3">
+          <div class="flex items-center gap-3 rounded-xl px-2 py-2">
+            <div id="sidebarUserInitial" class="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-sky-500/20 text-xs font-bold text-sky-200">?</div>
+            <div class="min-w-0 flex-1">
+              <div id="adminUserLine" class="truncate text-xs font-semibold text-white">Belum masuk</div>
+              <div id="sidebarUserRole" class="truncate text-[10px] text-slate-400">Panel Operasional</div>
+            </div>
+            <button type="button" onclick="logoutAdmin()" class="rounded-lg p-2 text-slate-400 transition hover:bg-white/10 hover:text-white" aria-label="Keluar" title="Keluar">
+              <svg class="h-4 w-4" aria-hidden="true"><use href="#ic-logout"></use></svg>
+            </button>
+          </div>
+        </div>
+      </aside>
+
+      <div class="min-h-screen lg:ml-[264px]">
+        <header class="sticky top-0 z-20 flex items-center gap-3 border-b border-gold-200 bg-surface/95 px-4 py-3 backdrop-blur sm:px-6 lg:px-8">
+          <button type="button" onclick="openAdminSidebar()" class="rounded-xl border border-slate-200 bg-white p-2 text-slate-600 shadow-sm lg:hidden" aria-label="Buka menu">
+            <svg class="h-4 w-4" aria-hidden="true"><use href="#ic-menu"></use></svg>
+          </button>
+          <div class="min-w-0 flex-1">
+            <h1 id="adminPageTitle" class="truncate text-lg font-bold tracking-tight text-slate-900">Dashboard</h1>
+            <p id="adminToday" class="text-[11px] text-slate-500"></p>
+          </div>
+          <span id="roleBadge" class="hidden rounded-full bg-sky-50 px-2.5 py-1 text-[11px] font-semibold text-sky-700 ring-1 ring-inset ring-sky-200 sm:inline-block">Role: Admin</span>
+          <button type="button" onclick="refreshFromServer()" class="rounded-xl border border-slate-200 bg-white px-3 py-2 text-[11px] font-semibold text-slate-600 shadow-sm transition hover:bg-slate-50">Refresh</button>
+          <button type="button" onclick="switchView('public')" class="hidden rounded-xl border border-slate-200 bg-white px-3 py-2 text-[11px] font-semibold text-slate-600 shadow-sm transition hover:bg-slate-50 md:inline-block">Halaman Publik</button>
+        </header>
+
+        <div class="px-4 py-5 pb-20 sm:px-6 lg:px-8">
+          <!-- DASHBOARD -->
+          <div id="subtab-dashboard" class="erm-panel space-y-5">
+            <div class="grid grid-cols-2 gap-3 sm:grid-cols-4">
+              <div class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+                <div class="text-[11px] font-semibold text-slate-500">Pasien Terdaftar</div>
+                <div id="kpiTotal" class="mt-1 text-2xl font-bold text-slate-900">0</div>
+              </div>
+              <div class="rounded-2xl border border-sky-100 bg-white p-4 shadow-sm">
+                <div class="text-[11px] font-semibold text-slate-500">Kunjungan Hari Ini</div>
+                <div id="kpiCompleted" class="mt-1 text-2xl font-bold text-sky-700">0</div>
+              </div>
+              <div class="rounded-2xl border border-amber-100 bg-white p-4 shadow-sm">
+                <div class="text-[11px] font-semibold text-slate-500">Antrean Aktif</div>
+                <div id="kpiPending" class="mt-1 text-2xl font-bold text-amber-700">0</div>
+              </div>
+              <div class="owner-only rounded-2xl border border-gold-200 bg-white p-4 shadow-sm">
+                <div class="text-[11px] font-semibold text-slate-500">Omzet Bulan Ini</div>
+                <div id="kpiRevenue" class="mt-1 text-2xl font-bold text-slate-900">Rp0</div>
               </div>
             </div>
-            <div class="flex gap-2">
-              <button onclick="switchView('public')" class="rounded-xl bg-white/10 px-3.5 py-2 text-xs font-semibold text-white ring-1 ring-inset ring-white/20 transition hover:bg-white/20">
-                Halaman Publik
-              </button>
-              <button onclick="logoutAdmin()" class="rounded-xl bg-white/10 px-3.5 py-2 text-xs font-semibold text-white ring-1 ring-inset ring-white/20 transition hover:bg-white/20">
-                Keluar
-              </button>
-            </div>
-          </div>
-        </div>
 
-        <!-- Sub-Navigasi Modul E-RM -->
-        <div class="no-scrollbar mb-5 flex gap-1 overflow-x-auto rounded-2xl border border-slate-200 bg-white p-1.5 shadow-sm">
-          <button onclick="switchErmSubTab('antrean')" data-subtab="antrean" class="erm-subtab whitespace-nowrap rounded-xl px-3 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100">Antrean</button>
-          <button onclick="switchErmSubTab('pasien')" data-subtab="pasien" class="erm-subtab whitespace-nowrap rounded-xl px-3 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100">Pasien &amp; RM</button>
-          <button onclick="switchErmSubTab('inventaris')" data-subtab="inventaris" class="erm-subtab whitespace-nowrap rounded-xl px-3 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100">Stok</button>
-          <button onclick="switchErmSubTab('tarif')" data-subtab="tarif" class="erm-subtab owner-only whitespace-nowrap rounded-xl px-3 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100" data-owner="1">Tarif</button>
-          <button onclick="switchErmSubTab('laporan')" data-subtab="laporan" class="erm-subtab owner-only whitespace-nowrap rounded-xl px-3 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100" data-owner="1">Laporan</button>
-          <button onclick="switchErmSubTab('staf')" data-subtab="staf" class="erm-subtab owner-only whitespace-nowrap rounded-xl px-3 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100" data-owner="1">Staf &amp; Akun</button>
-        </div>
+            <div class="grid gap-5 lg:grid-cols-3">
+              <div class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm lg:col-span-2">
+                <div class="flex items-center justify-between border-b border-slate-100 px-5 py-4">
+                  <div>
+                    <h3 class="text-sm font-bold text-slate-900">Kunjungan 30 hari terakhir</h3>
+                    <p class="text-[11px] text-slate-500">Jumlah kunjungan per hari.</p>
+                  </div>
+                  <span id="dashTotal30" class="text-[11px] font-semibold text-slate-500"></span>
+                </div>
+                <div id="dashChart30" class="px-4 py-4"></div>
+              </div>
 
-        <!-- KPI Ringkasan -->
-        <div class="mb-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
-          <div class="flex items-center gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-            <div class="h-2.5 w-2.5 shrink-0 rounded-full bg-slate-400"></div>
-            <div class="min-w-0">
-              <div class="text-[11px] font-medium text-slate-500">Antrean / Booking</div>
-              <div id="kpiTotal" class="text-xl font-bold text-slate-900">0</div>
+              <div class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+                <div class="mb-3 flex items-center justify-between">
+                  <h3 class="text-sm font-bold text-slate-900">Antrean Aktif</h3>
+                  <button type="button" onclick="switchErmSubTab('antrean')" class="text-[11px] font-semibold text-sky-700 hover:underline">Lihat →</button>
+                </div>
+                <div id="dashKanban" class="space-y-2"></div>
+              </div>
             </div>
-          </div>
-          <div class="flex items-center gap-3 rounded-2xl border border-sky-100 bg-white p-4 shadow-sm">
-            <div class="h-2.5 w-2.5 shrink-0 rounded-full bg-sky-500"></div>
-            <div class="min-w-0">
-              <div class="text-[11px] font-medium text-slate-500">Menunggu / Diperiksa</div>
-              <div id="kpiPending" class="text-xl font-bold text-sky-600">0</div>
-            </div>
-          </div>
-          <div class="flex items-center gap-3 rounded-2xl border border-emerald-100 bg-white p-4 shadow-sm">
-            <div class="h-2.5 w-2.5 shrink-0 rounded-full bg-emerald-500"></div>
-            <div class="min-w-0">
-              <div class="text-[11px] font-medium text-slate-500">Selesai Layanan</div>
-              <div id="kpiCompleted" class="text-xl font-bold text-emerald-600">0</div>
-            </div>
-          </div>
-          <div class="owner-only flex items-center gap-3 rounded-2xl border border-gold-200 bg-white p-4 shadow-sm">
-            <div class="h-2.5 w-2.5 shrink-0 rounded-full bg-gold-400"></div>
-            <div class="min-w-0">
-              <div class="text-[11px] font-medium text-slate-500">Omzet Lunas</div>
-              <div id="kpiRevenue" class="text-xl font-bold text-slate-900">Rp0</div>
-            </div>
-          </div>
-        </div>
 
-        <!-- SUB-TAB 1: ANTREAN & ALUR KLINIS -->
-        <div id="subtab-antrean" class="erm-panel overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+            <div class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+              <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-5 py-4">
+                <div>
+                  <h3 class="text-sm font-bold text-slate-900">Kunjungan Hari Ini</h3>
+                  <p class="text-[11px] text-slate-500">Aksi cepat untuk jadwal hari ini.</p>
+                </div>
+                <button type="button" onclick="switchErmSubTab('antrean')" class="rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-[11px] font-semibold text-slate-600 hover:bg-slate-50">Semua Antrean</button>
+              </div>
+              <div class="overflow-x-auto">
+                <table class="stack-table w-full border-collapse text-left text-xs">
+                  <thead>
+                    <tr class="border-b border-slate-200 text-[10px] uppercase tracking-wider text-slate-500">
+                      <th class="px-5 py-2.5 font-semibold">Antrean</th>
+                      <th class="px-3 py-2.5 font-semibold">Pasien</th>
+                      <th class="px-3 py-2.5 font-semibold">Layanan</th>
+                      <th class="px-3 py-2.5 font-semibold">Status</th>
+                      <th class="px-3 py-2.5 pr-5 font-semibold">Aksi</th>
+                    </tr>
+                  </thead>
+                  <tbody id="dashTodayBody" class="divide-y divide-slate-100"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+
+          <!-- SUB-TAB 1: ANTREAN & ALUR KLINIS -->
+          <div id="subtab-antrean" class="erm-panel overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
           <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-5 py-4">
             <div>
               <h3 class="text-sm font-bold text-slate-900">Antrean &amp; Alur Klinis</h3>
@@ -365,9 +451,8 @@
           </div>
         </div>
 
-        <!-- SUB-TAB 2: DATA PASIEN, NO. RM & LOYALTY -->
-        <!-- SUB-TAB 2: DATA PASIEN, NO. RM & LOYALTY -->
-        <div id="subtab-pasien" class="erm-panel hidden overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+          <!-- SUB-TAB 2: DATA PASIEN, NO. RM & LOYALTY -->
+          <div id="subtab-pasien" class="erm-panel hidden overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
           <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-5 py-4">
             <div>
               <h3 class="text-sm font-bold text-slate-900">Pasien &amp; No. Rekam Medis</h3>
@@ -383,8 +468,8 @@
           <div id="patientDirectoryContainer" class="grid grid-cols-1 gap-3 p-5 md:grid-cols-2"></div>
         </div>
 
-        <!-- SUB-TAB 3: INVENTARIS & AUDIT TRAIL STOK -->
-        <div id="subtab-inventaris" class="erm-panel hidden space-y-5">
+          <!-- SUB-TAB 3: INVENTARIS & AUDIT TRAIL STOK -->
+          <div id="subtab-inventaris" class="erm-panel hidden space-y-5">
           <div class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
             <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-5 py-4">
               <div>
@@ -435,8 +520,8 @@
           </div>
         </div>
 
-        <!-- SUB-TAB 4: MANAJEMEN TARIF DINAMIS (ADMIN ONLY) -->
-        <div id="subtab-tarif" class="erm-panel hidden overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+          <!-- SUB-TAB 4: MANAJEMEN TARIF DINAMIS (ADMIN ONLY) -->
+          <div id="subtab-tarif" class="erm-panel hidden overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
           <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-5 py-4">
             <div>
               <h3 class="text-sm font-bold text-slate-900">Tarif Paket &amp; Add-On</h3>
@@ -462,8 +547,8 @@
           </div>
         </div>
 
-        <!-- SUB-TAB 5: LAPORAN & EXPORT EXCEL (ADMIN ONLY) -->
-        <div id="subtab-laporan" class="erm-panel hidden space-y-5">
+          <!-- SUB-TAB 5: LAPORAN & EXPORT EXCEL (ADMIN ONLY) -->
+          <div id="subtab-laporan" class="erm-panel hidden space-y-5">
           <div class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
             <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-5 py-4">
               <div>
@@ -517,8 +602,8 @@
           </div>
         </div>
 
-        <!-- SUB-TAB 6: STAF & AKUN (ADMIN ONLY) -->
-        <div id="subtab-staf" class="erm-panel hidden overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+          <!-- SUB-TAB 6: STAF & AKUN (ADMIN ONLY) -->
+          <div id="subtab-staf" class="erm-panel hidden overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
           <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-5 py-4">
             <div>
               <h3 class="text-sm font-bold text-slate-900">Staf &amp; Akun Login</h3>
@@ -542,6 +627,20 @@
             </table>
           </div>
         </div>
+
+          <!-- PLACEHOLDER MODUL -->
+          <div id="subtab-segera" class="erm-panel hidden">
+            <div class="rounded-2xl border border-slate-200 bg-white px-6 py-12 text-center shadow-sm">
+              <div class="mx-auto mb-4 grid h-14 w-14 place-items-center rounded-2xl bg-sky-50 text-sky-700 ring-1 ring-sky-100">
+                <svg class="h-6 w-6" aria-hidden="true"><use href="#ic-modul"></use></svg>
+              </div>
+              <h3 id="segeraTitle" class="text-base font-bold text-slate-900">Modul</h3>
+              <p id="segeraDesc" class="mx-auto mt-1 max-w-md text-xs leading-relaxed text-slate-500">Modul ini akan tersedia pada pembaruan berikutnya.</p>
+              <span class="mt-4 inline-block rounded-full bg-amber-50 px-3 py-1 text-[10px] font-semibold text-amber-700 ring-1 ring-amber-200">Segera tersedia</span>
+            </div>
+          </div>
+        </div>
+      </div>
       </div>
     </section>
   </main>

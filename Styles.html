@@ -1,5 +1,15 @@
 <style>
-  body { font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif; }
+  body {
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+    background-color: #f9fafb;
+    overflow-x: hidden;
+    overflow-y: auto;
+  }
+
+  /* Horizontal scroll only on mobile */
+  @media (max-width: 1023px) {
+    html, body { overflow-x: auto; }
+  }
   /* Section tujuan scroll tidak tertutup header sticky */
   #bookingSection, #catalogSection { scroll-margin-top: 84px; }
 
@@ -90,6 +100,51 @@
   .btn-spinner { display: inline-block; width: 1em; height: 1em; margin-right: .5em; vertical-align: -0.15em; border: 2px solid rgba(255,255,255,.35); border-top-color: #fff; border-radius: 50%; animation: btn-spin .7s linear infinite; }
   @keyframes btn-spin { to { transform: rotate(360deg); } }
   @media (prefers-reduced-motion: reduce) { .btn-spinner { animation-duration: 1.6s; } }
+
+  /* Panel admin mode: layout sidebar penuh */
+  body.admin-mode > header { display: none; }
+  body.admin-mode #mainContent { max-width: none; padding: 0; }
+
+  .admin-nav {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    border-radius: 0.75rem;
+    padding: 0.5rem 0.75rem;
+    text-align: left;
+    font-size: 0.8125rem;
+    font-weight: 500;
+    color: #94a3b8;
+    transition: background-color 140ms ease, color 140ms ease;
+  }
+  .admin-nav:hover { background: rgba(255,255,255,0.06); color: #f1f5f9; }
+  .admin-nav-icon {
+    display: grid;
+    place-items: center;
+    width: 2rem;
+    height: 2rem;
+    flex-shrink: 0;
+    border-radius: 0.5rem;
+    background: rgba(255,255,255,0.06);
+  }
+  .admin-nav.owner-only.hidden { display: none !important; }
+  .admin-nav-active { background: #467F52; color: #fff; box-shadow: 0 1px 2px rgba(15,23,42,.3); }
+  .admin-nav-active:hover { background: #3B6A45; color: #fff; }
+  .admin-nav-active .admin-nav-icon { background: rgba(255,255,255,0.16); }
+  .admin-soon {
+    margin-left: auto;
+    flex-shrink: 0;
+    border-radius: 9999px;
+    background: rgba(245,194,75,0.14);
+    padding: 0.1rem 0.4rem;
+    font-size: 9px;
+    font-weight: 600;
+    color: #F5C24B;
+  }
+  #adminSidebar > nav { scrollbar-width: thin; scrollbar-color: rgba(255,255,255,.16) transparent; }
+  @media (max-width: 1023px) {
+    .admin-sidebar-open { transform: translateX(0) !important; }
+  }
 
   /* Helper cetak: elemen khusus print tidak tampil di layar */
   .print-only { display: none; }
