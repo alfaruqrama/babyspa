@@ -86,6 +86,11 @@
   .fixed.inset-0 { transition: opacity 120ms ease; }
   .fixed.inset-0.hidden { opacity: 0; }
 
+  /* Spinner tombol login */
+  .btn-spinner { display: inline-block; width: 1em; height: 1em; margin-right: .5em; vertical-align: -0.15em; border: 2px solid rgba(255,255,255,.35); border-top-color: #fff; border-radius: 50%; animation: btn-spin .7s linear infinite; }
+  @keyframes btn-spin { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) { .btn-spinner { animation-duration: 1.6s; } }
+
   /* Helper cetak: elemen khusus print tidak tampil di layar */
   .print-only { display: none; }
   @media print {

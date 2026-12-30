@@ -634,17 +634,21 @@
     errBox.classList.add('hidden');
 
     var btn = $('btnAdminLogin');
-    btn.disabled = true;
-    btn.textContent = 'Memeriksa PIN...';
+    function setLoginLoading(label) {
+      btn.disabled = true;
+      btn.innerHTML = '<span class="btn-spinner" aria-hidden="true"></span>' + label;
+    }
+    setLoginLoading('Memeriksa PIN...');
 
     rpc('auth.login', { pin: pin }).then(function (data) {
-      btn.disabled = false;
-      btn.textContent = 'Masuk Sistem E-RM';
+      setLoginLoading('Menyiapkan data...');
       storeToken(data.token);
       state.user = data.user;
       return rpc('ops.bootstrap');
     }).then(function (data) {
       state.snap = data;
+      btn.disabled = false;
+      btn.textContent = 'Masuk Sistem E-RM';
       enterDashboard();
       showToast('Berhasil masuk sebagai ' + (isAdmin() ? 'ADMIN' : 'PETUGAS'));
     }).catch(function (err) {
